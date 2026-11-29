@@ -67,7 +67,7 @@ export default function EditorTabs({
                   ? `2px solid ${theme.color.accent}`
                   : "2px solid transparent",
                 marginBottom: -1,
-                padding: "8px 18px 7px",
+                padding: "8px clamp(8px, 2vw, 18px) 7px",
                 cursor: disabled ? "default" : "pointer",
                 fontSize: 13.5,
                 fontWeight: active ? 600 : 500,
@@ -75,7 +75,7 @@ export default function EditorTabs({
                 flexDirection: "column",
                 alignItems: "center",
                 lineHeight: 1.25,
-                minWidth: 118,
+                minWidth: "min(118px, calc((100% - 8px) / 3))",
                 opacity: disabled ? 0.6 : 1,
               }}
             >
@@ -107,6 +107,8 @@ export default function EditorTabs({
                   color: theme.color.textFaint,
                   marginTop: 2,
                   maxWidth: 180,
+                  alignSelf: "stretch",
+                  textAlign: "center",
                   overflow: "hidden",
                   textOverflow: "ellipsis",
                   whiteSpace: "nowrap",
