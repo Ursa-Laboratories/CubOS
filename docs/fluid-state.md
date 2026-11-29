@@ -44,7 +44,7 @@ protocol. The first run creates and seeds a deck-linked state and prints its
 numeric ID:
 
 ```bash
-python setup/run_protocol.py \
+python -m cubos.tools.run_protocol \
   /path/to/gantry.yaml \
   /path/to/deck.yaml \
   /path/to/first-protocol.yaml \
@@ -57,7 +57,7 @@ Add `--mock` to run it offline. Validate the exact gantry, deck, and protocol
 files before running them:
 
 ```bash
-python setup/validate_setup.py \
+python -m cubos.tools.validate_setup \
   /path/to/gantry.yaml \
   /path/to/deck.yaml \
   /path/to/first-protocol.yaml \
@@ -77,7 +77,7 @@ Use the same database, the same deck configuration, and the ID printed by the
 first run:
 
 ```bash
-python setup/run_protocol.py \
+python -m cubos.tools.run_protocol \
   /path/to/gantry.yaml \
   /path/to/deck.yaml \
   /path/to/next-protocol.yaml \
@@ -96,6 +96,6 @@ state API. CubOS does not guess whether liquid moved after an interrupted
 hardware action.
 
 The repository's fluid-state YAML files under
-`tests/fixtures/configs/fluid_state_resume/` contain fake coordinates and an
-offline `/dev/null` gantry. They exist only for automated tests and are not
-supported hardware configurations or operator examples.
+`packages/core/tests/fixtures/configs/fluid_state_resume/` contain fake coordinates
+and an offline `/dev/null` gantry. They exist only for automated tests and are
+not supported hardware configurations or operator examples.
