@@ -39,7 +39,7 @@ you use.
 ### Option A — Calibration Block (recommended)
 
 Use the Ursa calibration block — the printable model lives in
-[Cubware `mounts/calibration`](https://github.com/Ursa-Laboratories/Cubware/tree/main/mounts/calibration) —
+[Cubware `shared/calibration_block`](https://github.com/Ursa-Laboratories/Cubware/tree/main/shared/calibration_block) —
 placed at the front-left origin mark. Its height is known and its flat top is
 easy to touch consistently. For multi-instrument calibration, where every
 instrument must touch the same physical point, always use the block (or
