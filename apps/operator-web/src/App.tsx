@@ -115,6 +115,7 @@ export default function App() {
   const [deckFile, setDeckFile] = useState<string | null>(null);
   const [gantryFile, setGantryFile] = useState<string | null>(null);
   const [protocolFile, setProtocolFile] = useState<string | null>(null);
+  const [protocolDraftId, setProtocolDraftId] = useState(0);
   const [validationResult, setValidationResult] = useState<ProtocolValidationResponse | null>(null);
   const [runResult, setRunResult] = useState<ProtocolRunResponse | null>(null);
   const [runError, setRunError] = useState<string | null>(null);
@@ -512,6 +513,7 @@ export default function App() {
   };
   const handleNewProtocol = async () => {
     if (!(await confirmDiscard(protocolDirty, "Discard unsaved protocol changes and start a new protocol?"))) return;
+    setProtocolDraftId((id) => id + 1);
     setConfigNotices((n) => ({ ...n, protocol: null }));
     setProtocolFile(null);
     setLocalProtocolSteps(null);
@@ -919,7 +921,7 @@ export default function App() {
             <ConfigNotice message={configNotices.protocol} onDismiss={() => setConfigNotices((n) => ({ ...n, protocol: null }))} />
           )}
           <ProtocolEditor
-            key={protocolQuery.data ? `loaded:${protocolQuery.data.filename}` : `selected:${protocolFile ?? "none"}`}
+            key={protocolQuery.data ? `loaded:${protocolQuery.data.filename}` : `selected:${protocolFile ?? "none"}:${protocolDraftId}`}
             configs={protocolConfigs.data ?? []}
             selectedFile={protocolFile}
             onSelectFile={setProtocolFile}
