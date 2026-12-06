@@ -1646,6 +1646,34 @@ describe("CubOS editor interactions", () => {
     expect(screen.getByText("Load a protocol or add steps.")).toBeInTheDocument();
   });
 
+  it("starts a fresh protocol when the current draft has never been saved", async () => {
+    const user = userEvent.setup();
+    renderApp();
+    await waitForSettingsLoad();
+    await loadRequiredProtocolDependencies(user);
+    await user.click(screen.getByRole("button", { name: "Protocol" }));
+    await user.click(screen.getByRole("button", { name: "Edit raw YAML" }));
+    fireEvent.change(screen.getByLabelText("Raw YAML"), { target: {
+      value: "positions:\n  draft_marker: [1, 2, 3]\nprotocol:\n  - pause:\n      message: Draft note\n",
+    } });
+    await user.click(screen.getByRole("button", { name: "Apply to form" }));
+    await user.type(screen.getByLabelText("Save as filename"), "draft_notes");
+
+    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    expect(screen.getByDisplayValue("draft_marker")).toBeInTheDocument();
+    expect(screen.getByLabelText("Save as filename")).toHaveValue("draft_notes");
+
+    await user.click(screen.getByRole("button", { name: "New" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(screen.getByText("Load a protocol or add steps.")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("draft_marker")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Save as filename")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Edit raw YAML" }));
+    expect(screen.getByLabelText("Raw YAML")).toHaveValue("protocol: []\n");
+  });
+
   it("acknowledges a save-as under the new filename", async () => {
     const user = userEvent.setup();
     const state = createState();
