@@ -1,0 +1,113 @@
+name: Claude Code
+
+# Runs Claude Code when someone with write access mentions @claude in an issue,
+# a PR comment or a PR review. Claude answers in the thread and pushes its work
+# to a claude/* branch (or the PR's own branch), never to main.
+#
+# Needs:
+#   - the Claude GitHub App installed on this repo (https://github.com/apps/claude),
+#     which the action authenticates as through GitHub OIDC (id-token: write);
+#   - the CLAUDE_CODE_OAUTH_TOKEN repo secret (from `claude setup-token`).
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  issues:
+    types: [opened, assigned]
+  pull_request_review:
+    types: [submitted]
+
+env:
+  # Model a bare @claude runs on ("claude-opus" reaches the CLI as the alias
+  # "opus", the latest Opus). Override per comment with @claude+<model>.
+  PRIMARY_MODEL: claude-opus
+  # Effort used when the tag carries no :effort suffix.
+  DEFAULT_EFFORT: max
+
+jobs:
+  claude:
+    # Only owners, org members and collaborators can start a run, since every
+    # run spends the seat behind CLAUDE_CODE_OAUTH_TOKEN. Bot-authored events
+    # (including Claude's own comments) are skipped.
+    if: |
+      github.event.sender.type != 'Bot' &&
+      ((github.event_name == 'issue_comment' && contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)) ||
+       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude') &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.review.author_association)) ||
+       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')) &&
+        contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)))
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: read
+      pull-requests: read
+      issues: read
+      id-token: write
+      actions: read # lets Claude read CI results on PRs
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0     # all history, all branches
+          filter: blob:none  # ...without historical blobs
+
+      # Model selector: @claude+<model>[:<effort>]
+      # Examples: @claude, @claude+sonnet, @claude+opus-5:max, @claude:low
+      # Model part: lowercased, dots to dashes, "claude-" prefixed if missing,
+      # except a bare family name (opus, sonnet, haiku) which is passed through
+      # as a CLI alias for the latest model of that family.
+      # Effort part: low | medium | high | xhigh | max.
+      # The full tag is passed as the action's trigger phrase, because the
+      # action only accepts whitespace or punctuation after the phrase, not "+".
+      - name: Parse model selector tag
+        id: select
+        env:
+          TRIGGER_TEXT: ${{ github.event.comment.body || github.event.review.body || format('{0} {1}', github.event.issue.title, github.event.issue.body) }}
+        run: |
+          TAG=$(grep -oiE '@claude(\+[a-z0-9.-]*[a-z0-9])?(:(low|medium|high|xhigh|max))?' <<<"$TRIGGER_TEXT" | head -n1)
+          TAG=${TAG:-@claude}
+
+          rest=$(tr '[:upper:]' '[:lower:]' <<<"${TAG#@[Cc][Ll][Aa][Uu][Dd][Ee]}")
+          effort=""
+          if [[ "$rest" == *:* ]]; then
+            effort=${rest##*:}
+            rest=${rest%:*}
+          fi
+          model_part=${rest#+}
+
+          resolve_model() {
+            local p=${1,,}
+            if [[ "$p" != *[0-9]* ]]; then
+              printf '%s' "${p#claude-}"
+            else
+              local m=${p//./-}
+              [[ "$m" == claude-* ]] || m="claude-$m"
+              printf '%s' "$m"
+            fi
+          }
+          model=$(resolve_model "${model_part:-$PRIMARY_MODEL}")
+
+          case "$effort" in
+            low|medium|high|xhigh|max) ;;
+            *) effort=$DEFAULT_EFFORT ;;
+          esac
+
+          echo "Tag: $TAG -> --model $model --effort $effort"
+          echo "phrase=$TAG" >> "$GITHUB_OUTPUT"
+          echo "args=--model $model --effort $effort" >> "$GITHUB_OUTPUT"
+
+      - name: Run Claude Code
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          trigger_phrase: ${{ steps.select.outputs.phrase }}
+          additional_permissions: |
+            actions: read
+          claude_args: |
+            ${{ steps.select.outputs.args }}
