@@ -28,8 +28,9 @@ export function getFactoryZTravel(config: GantryConfig): number {
 }
 
 export function getCalibrationBlockHeight(config: GantryConfig): number {
-  const value = Number(config.cnc.calibration_block_height_mm);
-  if (!Number.isFinite(value) || value <= 0) {
+  const raw = config.cnc.calibration_block_height_mm;
+  const value = Number(raw);
+  if (raw == null || !Number.isFinite(value) || value < 0) {
     throw new Error("Gantry config must define cnc.calibration_block_height_mm before block calibration.");
   }
   return roundMm(value);
@@ -83,8 +84,8 @@ export function calculateSingleInstrumentZCalibration({
       throw new Error(`${label} must be a finite number.`);
     }
   }
-  if (blockHeight <= 0) {
-    throw new Error("Calibration reference height must be positive.");
+  if (blockHeight < 0) {
+    throw new Error("Calibration reference height must be 0 or greater.");
   }
   if (factoryZTravel <= 0) {
     throw new Error("Factory Z travel must be positive.");
@@ -299,7 +300,7 @@ export function validateFinalizedOrigin(config: GantryConfig, result: FinalizeOr
     calibration.block_height, limits.x, limits.y, limits.z, position.x, position.y, position.z,
     ...Object.values(volume)].every(finite) || measured.x <= 0 || measured.y <= 0 ||
     calibration.z_min < 0 || calibration.z_max <= calibration.z_min ||
-    calibration.block_height <= 0 || limits.x <= 0 || limits.y <= 0 || limits.z <= 0 ||
+    calibration.block_height < 0 || limits.x <= 0 || limits.y <= 0 || limits.z <= 0 ||
     Math.abs(measured.z - calibration.z_max) > 0.25) {
     throw new Error("The controller returned invalid calibration measurements.");
   }

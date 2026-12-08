@@ -997,7 +997,7 @@ export default function CalibrationWizard({
               <div>
                 <h3 style={sectionTitleStyle}>Calibration Reference Height</h3>
                 <p style={instructionStyle}>
-                  Enter the height of your calibration block above the deck. If you are touching another surface instead (for example the top of a plate), enter its height from the deck.
+                  Enter the height of your calibration block above the deck, or 0 if it is flush with the deck. If you are touching another surface instead (for example the top of a plate), enter its height from the deck.
                 </p>
                 <div style={fieldRowStyle}>
                   <label style={fieldStyle}>
@@ -1084,7 +1084,7 @@ export default function CalibrationWizard({
               <div>
                 <h3 style={sectionTitleStyle}>Calibration Block Height</h3>
                 <p style={instructionStyle}>
-                  Enter the height of the calibration block above the deck.
+                  Enter the height of the calibration block above the deck, or 0 if it is flush with the deck.
                 </p>
                 <div style={fieldRowStyle}>
                   <label style={fieldStyle}>
@@ -1296,8 +1296,8 @@ function parseBlockHeight(value: string): number {
     throw new Error("Enter a calibration reference height before continuing.");
   }
   const height = Number(value);
-  if (!Number.isFinite(height) || height <= 0) {
-    throw new Error("Calibration reference height must be greater than 0.");
+  if (!Number.isFinite(height) || height < 0) {
+    throw new Error("Calibration reference height must be 0 or greater.");
   }
   return roundMm(height);
 }

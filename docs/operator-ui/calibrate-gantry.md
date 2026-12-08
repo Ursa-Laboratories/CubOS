@@ -37,8 +37,9 @@ The wizard follows **Prepare → Home → Reference height → Set origin → Sa
 
 ![Single-instrument calibration: reference height and Continue](../images/operator-ui/wizard-single-height.png)
 
-1. **Reference height (mm).** Enter the block's height above the deck.
-   If touching another reference surface, enter that surface's height.
+1. **Reference height (mm).** Enter the block's height above the deck, or
+   `0` if the block is flush with the deck. If touching another reference
+   surface, enter that surface's height.
 2. **Continue.** Goes to Set origin.
 
 ![Single-instrument calibration: jog down, attached-tip option, and Set origin](../images/operator-ui/wizard-single-origin.png)
@@ -70,8 +71,9 @@ Place the block at the front-left deck reference.
 
 ![Calibration wizard: block height](../images/operator-ui/wizard-4-block-height.webp)
 
-Enter the block's height above the deck in millimeters, then **Continue**.
-This lets CubOS place Z zero at the deck surface.
+Enter the block's height above the deck in millimeters (`0` if the block is
+flush with the deck), then **Continue**. This lets CubOS place Z zero at the
+deck surface.
 
 ### Set the Z reference
 

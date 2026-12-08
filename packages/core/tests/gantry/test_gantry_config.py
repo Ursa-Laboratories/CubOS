@@ -179,6 +179,27 @@ class TestGantryConfig:
                 working_volume=_make_volume(),
             )
 
+    def test_accepts_zero_calibration_block_height_for_flush_reference(self):
+        config = GantryConfig(
+            serial_port="/dev/ttyUSB0",
+            gantry_type=GantryType.CUB_XL,
+            factory_z_travel_mm=90.0,
+            working_volume=_make_volume(),
+            calibration_block_height_mm=0.0,
+        )
+
+        assert config.calibration_block_height_mm == 0.0
+
+    def test_rejects_negative_calibration_block_height(self):
+        with pytest.raises(ValueError, match=r"calibration_block_height_mm \(-1\.0\) must be >= 0"):
+            GantryConfig(
+                serial_port="/dev/ttyUSB0",
+                gantry_type=GantryType.CUB_XL,
+                factory_z_travel_mm=90.0,
+                working_volume=_make_volume(),
+                calibration_block_height_mm=-1.0,
+            )
+
     def test_rejects_structure_clearance_outside_z_bounds(self):
         with pytest.raises(ValueError, match="safe_z"):
             GantryConfig(

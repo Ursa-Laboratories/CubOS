@@ -69,9 +69,10 @@ rejected before any motion under either policy.
 
 Labware-relative height semantics (`measurement_height`,
 `interwell_scan_height`, pipette `height`, …) are unchanged by policy, and
-physical dimensions (`tip_length`, `calibration_block_height_mm`, …) are
-always positive. Absolute Z targets derived from them — including tip-rack
-`pickup_z`/`drop_z` — may be negative under `home_origin`.
+physical dimensions are never negative: `tip_length` and similar sizes are
+always positive, and `calibration_block_height_mm` is `0` when the reference
+is flush with the deck. Absolute Z targets derived from them — including
+tip-rack `pickup_z`/`drop_z` — may be negative under `home_origin`.
 
 ## Config
 
@@ -80,7 +81,8 @@ Gantry YAML defines:
 - `gantry_type`
 - calibration reference height (`cnc.calibration_block_height_mm` — the key
   name is historical; it stores the Z reference height whether it came from
-  the calibration block or another reference, see
+  the calibration block or another reference, and is `0` for a reference
+  flush with the deck, see
   [Calibration Reference Options](calibration.md#calibration-reference-options))
 - mounted instruments, offsets, reach depths, and driver settings
 
@@ -187,6 +189,11 @@ home-to-block travel, only 10 mm remains below the block. The tool cannot
 reach deck bottom, so calibration writes `z_min: 25.0`, uses the final homed
 readback for `z_max` (135.0 in the nominal case), and writes
 `max_travel_z: 110.0` plus `$27`.
+
+Example C: with a calibration block flush with the deck
+(`calibration_block_height_mm: 0.0`) and 50 mm of home-to-block travel, the
+block touch is deck `Z = 0`, so calibration writes `z_min: 0.0`,
+`z_max: 50.0`, and `max_travel_z: 50.0` plus `$27`.
 
 Do not mix the two ranges:
 

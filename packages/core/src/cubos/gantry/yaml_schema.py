@@ -52,9 +52,9 @@ class CncYaml(BaseModel):
             raise ValueError("factory_z_travel_mm must be > 0.")
         if (
             self.calibration_block_height_mm is not None
-            and self.calibration_block_height_mm <= 0
+            and self.calibration_block_height_mm < 0
         ):
-            raise ValueError("calibration_block_height_mm must be > 0.")
+            raise ValueError("calibration_block_height_mm must be >= 0.")
         return self
 
 

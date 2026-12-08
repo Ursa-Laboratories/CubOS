@@ -75,8 +75,8 @@ def calculate_deck_origin_z_calibration(
     bad = [name for name, value in values.items() if not math.isfinite(float(value))]
     if bad:
         raise ValueError("Z calibration values must be finite: " + ", ".join(bad))
-    if block_height <= 0:
-        raise ValueError("block_height must be > 0.")
+    if block_height < 0:
+        raise ValueError("block_height must be >= 0.")
     if total_z_range <= 0:
         raise ValueError("total_z_range must be > 0.")
     if tolerance_mm < 0:

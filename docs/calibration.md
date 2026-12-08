@@ -45,6 +45,9 @@ easy to touch consistently. For multi-instrument calibration, where every
 instrument must touch the same physical point, always use the block (or
 another rigid, flat-topped reference every instrument can reach).
 
+If the calibration block sits flush with the deck, enter a reference height
+of `0`. The touch point then becomes deck `Z = 0`.
+
 ### Option B — Deck Feature of Known Height
 
 Without a block, use a rigid feature already on the deck. For example, with a
@@ -327,7 +330,8 @@ Use this flow when the gantry YAML has one mounted instrument.
 4. Jog the instrument tip or probe until it touches the top of the reference
    surface (block top or plate top).
 5. Confirm the touch point when prompted, and enter the reference height
-   above the deck if the script asks for it.
+   above the deck if the script asks for it (`0` if the reference is flush
+   with the deck).
 6. Let the script home and measure the usable work volume.
 7. Review the summary and calibrated YAML path.
 
@@ -355,7 +359,8 @@ connection and has no `--port` flag.
    from the front of the gantry). In the Operator UI, this is the **Leftmost
    instrument** picker. It defines zero X/Y offset; select the lowest tool
    separately for the Z baseline. Both selections may be the same tool.
-4. Enter the calibration block height when prompted.
+4. Enter the calibration block height when prompted (`0` if the block is
+   flush with the deck).
 5. Place the first calibration block on the leftmost board mark for the red
    reference instrument.
 

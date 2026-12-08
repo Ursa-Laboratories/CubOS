@@ -695,7 +695,7 @@ function isValidGantry(config: GantryConfig | null | undefined): boolean {
   if (!cnc || typeof cnc !== "object" || !isFiniteNumber(cnc.factory_z_travel_mm)) return false;
   if (cnc.factory_z_travel_mm <= 0 || cnc.factory_z_travel_mm < wv.z_max - wv.z_min) return false;
   if (cnc.calibration_block_height_mm != null
-    && (!isFiniteNumber(cnc.calibration_block_height_mm) || cnc.calibration_block_height_mm <= 0)) return false;
+    && (!isFiniteNumber(cnc.calibration_block_height_mm) || cnc.calibration_block_height_mm < 0)) return false;
   if (cnc.safe_z != null
     && (!isFiniteNumber(cnc.safe_z) || cnc.safe_z < wv.z_min || cnc.safe_z > wv.z_max)) return false;
 

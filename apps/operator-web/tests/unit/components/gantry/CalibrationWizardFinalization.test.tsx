@@ -117,4 +117,11 @@ describe("verified frame finalization",() => {
     if (mode === "wrong safe height") result.safe_z = 76;
     expect(() => validateFinalizedOrigin(config,result)).toThrow();
   });
+  it("accepts a 0 mm reference flush with the deck and rejects a negative one",() => {
+    const {config,result} = fixture("deck_origin",false);
+    result.z_calibration.block_height = 0;
+    expect(validateFinalizedOrigin(config,result)).toEqual(result.working_volume);
+    result.z_calibration.block_height = -1;
+    expect(() => validateFinalizedOrigin(config,result)).toThrow("invalid calibration measurements");
+  });
 });

@@ -427,6 +427,24 @@ describe("GantryEditor", () => {
     expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
   });
 
+  it("saves a 0 mm block height for a reference flush with the deck but blocks a negative one", async () => {
+    const user = userEvent.setup();
+    const props = renderGantry();
+    const blockHeight = screen.getByLabelText(/^Block height/);
+
+    await user.clear(blockHeight);
+    await user.type(blockHeight, "-1");
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+
+    await user.clear(blockHeight);
+    await user.type(blockHeight, "0");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(props.onSave).toHaveBeenCalledWith("cubos.yaml", expect.objectContaining({
+      cnc: expect.objectContaining({ calibration_block_height_mm: 0 }),
+    }));
+  });
+
   it("saves a valid config", async () => {
     const user = userEvent.setup();
     const props = renderGantry();

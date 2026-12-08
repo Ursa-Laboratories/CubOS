@@ -186,10 +186,17 @@ class TestGantryYamlSchema:
 
         assert schema.cnc.calibration_block_height_mm == 35.0
 
-    def test_calibration_block_height_must_be_positive(self):
+    def test_calibration_block_height_accepts_zero_for_flush_reference(self):
         data = _valid_gantry_dict()
         data["cnc"]["calibration_block_height_mm"] = 0.0
-        with pytest.raises(ValidationError, match="calibration_block_height_mm"):
+        schema = GantryYamlSchema.model_validate(data)
+
+        assert schema.cnc.calibration_block_height_mm == 0.0
+
+    def test_calibration_block_height_must_be_non_negative(self):
+        data = _valid_gantry_dict()
+        data["cnc"]["calibration_block_height_mm"] = -1.0
+        with pytest.raises(ValidationError, match="calibration_block_height_mm must be >= 0"):
             GantryYamlSchema.model_validate(data)
 
     def test_safe_z_is_optional_and_parsed(self):
