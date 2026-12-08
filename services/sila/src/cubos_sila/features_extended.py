@@ -492,7 +492,7 @@ class ControlSession(_Base):
         self, protocol_name: str, run_id: RunId, control_token: str,
         *, status: sila.Status, intermediate: sila.Intermediate[RunProgress],
     ) -> tuple[str, str, str]:
-        """Submit once (or re-attach with the same RunId) while holding control; each poll renews the lease.
+        """Submit once (or re-attach with the same RunId) while holding control; keep calling RenewControl while observing.
 
         Args:
           ProtocolName: Name returned by ProtocolExecution.ListProtocols.

@@ -168,8 +168,8 @@
     <Identifier>ExecuteProtocolWithControl</Identifier>
     <DisplayName>Execute Protocol With Control</DisplayName>
     <Description>
-      Submit once (or re-attach with the same RunId) while holding control; each poll renews
-      the lease.
+      Submit once (or re-attach with the same RunId) while holding control; keep calling
+      RenewControl while observing.
     </Description>
     <Observable>Yes</Observable>
     <Parameter>
