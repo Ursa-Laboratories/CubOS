@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "cubos-sila"
-version = "0.1.0"
+version = "0.2.0"
 description = "SiLA 2 interface to the CubOS appliance API"
 requires-python = ">=3.11"
 dependencies = [
