@@ -79,6 +79,8 @@ def test_listing_reports_active_run_and_newest_first(monkeypatch):
     only = api_request(app, "GET", "/api/v1/runs", params={"state": "succeeded", "limit": 1}).json()
     assert [run["run_id"] for run in only["runs"]] == ["newer"]
     assert only["total"] == 2
+    polled = api_request(app, "GET", "/api/v1/runs", params={"limit": 0}).json()
+    assert polled == {"active_run_id": None, "total": 2, "runs": []}
     assert api_request(app, "GET", "/api/v1/runs", params={"limit": 5000}).status_code == 422
     assert api_request(app, "GET", "/api/v1/runs", params={"state": "bogus"}).status_code == 422
 
