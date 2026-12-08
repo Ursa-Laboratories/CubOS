@@ -186,7 +186,7 @@ class CubOSBackend:
         return record
 
     async def execute_protocol(
-        self, protocol_name: str, run_id: str, *, execution_id: str | None = None,
+        self, protocol_name: str, run_id: str, *, execution_id: str | None = None, caller: str | None = None,
     ) -> dict[str, Any]:
         path = self._run_path(run_id)
         preset = self._presets.get(protocol_name)
@@ -201,6 +201,10 @@ class CubOSBackend:
         }
         if execution_id is not None:
             provenance["execution_id"] = execution_id
+        # SiLA access is open, so the caller name is declared, not authenticated.
+        provenance["caller"] = {"name": caller or "", "authenticated": False,
+                                "source": "control_session_owner" if caller else "none"}
+        provenance["human_in_the_loop"] = "not_reported"
         payload = {
             "run_id": run_id, **preset.bundle.as_payload(), "mock_mode": preset.mock_mode,
             "metadata": {"cubos_sila": provenance},

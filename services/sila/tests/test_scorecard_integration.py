@@ -308,6 +308,11 @@ async def test_lease_expiry_latches_loss_without_moving_and_requires_acknowledge
         _, result = await _finish(execution)
         assert result["State"] == "succeeded"
         assert any(entry["event"] == "control_lost" for entry in connector.services.control.audit)
+        submission = json.loads((await _cmd(client, "RunData", "GetRunData").execute(
+            {"RunId": "after-loss"},
+        ))["RunDataJson"])["submission"]
+        assert submission["caller"] == {"name": "orchestrator", "authenticated": False,
+                                        "source": "control_session_owner"}
         journal = connector.services.journal.list(run_id="lease-run")
         assert [item["code"] for item in journal] == ["control_loss_latched"]
         assert journal[0]["details"]["owner"] == "orchestrator"

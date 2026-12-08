@@ -129,6 +129,12 @@ def test_catalog_taxonomy_is_complete_and_unknown_failures_stay_unknown():
     found = catalog.extract_measurements({"a": [{"wavelengths": [1.0], "intensities": [2.0]}], "b": "x"})
     assert found[0]["measurement_type"] == "uvvis_spectrum" and found[0]["path"] == "result.a[0]"
     assert catalog.extract_measurements({"unrelated": 1}) == []
+    flagged = catalog.extract_measurements([
+        {"thickness_nm": None, "goodness_of_fit": 0.4},
+        {"thickness_nm": -3.0, "goodness_of_fit": 0.9},
+    ])
+    assert flagged[0]["quality_flags"] == ["thickness_nm:missing_value", "goodness_of_fit:below_quality_threshold"]
+    assert flagged[1]["quality_flags"] == ["thickness_nm:out_of_range"]
 
 
 def _settings(tmp_path, **kwargs):
