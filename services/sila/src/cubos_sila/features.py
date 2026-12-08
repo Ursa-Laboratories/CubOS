@@ -47,6 +47,7 @@ class CubStatus(sila.Feature):
     def __init__(self, backend):
         super().__init__(originator="ai.ursalabs", category="cubos.appliance", version="1.0", maturity_level="Draft")
         self.backend = backend
+        self.journal = None
 
     @sila.UnobservableProperty(errors=BACKEND_ERRORS)
     async def software_version(self) -> str:
@@ -228,6 +229,7 @@ class RunResults(sila.Feature):
     def __init__(self, backend):
         super().__init__(originator="ai.ursalabs", category="cubos.appliance", version="1.0", maturity_level="Draft")
         self.backend = backend
+        self.journal = None
 
     @sila.UnobservableCommand(errors=BACKEND_ERRORS)
     async def get_run(self, run_id: RunId) -> str:
@@ -239,7 +241,10 @@ class RunResults(sila.Feature):
         Returns:
           RunJson: Complete CubOS run record as JSON.
         """
-        return json.dumps(await backend_call(self.backend.get_run(run_id)), ensure_ascii=False, allow_nan=False)
+        return json.dumps(
+            await backend_call(self.backend.get_run(run_id), journal=self.journal, command="GetRun", run_id=run_id),
+            ensure_ascii=False, allow_nan=False,
+        )
 
     @sila.UnobservableCommand(errors=BACKEND_ERRORS)
     async def get_artifacts(self, run_id: RunId) -> list[str]:
@@ -251,7 +256,9 @@ class RunResults(sila.Feature):
         Returns:
           Artifacts: Artifact names accepted by GetArtifact.
         """
-        return await backend_call(self.backend.get_artifacts(run_id))
+        return await backend_call(
+            self.backend.get_artifacts(run_id), journal=self.journal, command="GetArtifacts", run_id=run_id,
+        )
 
     @sila.UnobservableCommand(errors=BACKEND_ERRORS)
     async def get_artifact(self, run_id: RunId, artifact_name: str) -> bytes:
@@ -264,4 +271,6 @@ class RunResults(sila.Feature):
         Returns:
           Content: The artifact bytes, transferred through SiLA without separate HTTP credentials.
         """
-        return await backend_call(self.backend.get_artifact(run_id, artifact_name))
+        return await backend_call(
+            self.backend.get_artifact(run_id, artifact_name), journal=self.journal, command="GetArtifact", run_id=run_id,
+        )

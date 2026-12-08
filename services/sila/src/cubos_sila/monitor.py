@@ -41,7 +41,6 @@ class StatusMonitor:
         self._task: asyncio.Task | None = None
         self._version = 0
         self._changed = asyncio.Event()
-        self.on_loss = None
 
     async def start(self) -> None:
         if self._task is None:
@@ -71,9 +70,7 @@ class StatusMonitor:
         except BackendError as error:
             status, reachable = {"error": error.code}, False
         active = str(status.get("active_run_id") or "")
-        loss = self.control.check(active)
-        if loss is not None and self.on_loss is not None:
-            await self.on_loss(loss)
+        self.control.check(active)
         health = status.get("health") if isinstance(status.get("health"), dict) else {}
         reasons = []
         if not reachable or not status.get("api_available") and not health:

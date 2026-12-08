@@ -47,6 +47,8 @@ class ControlSessionManager:
         self._loss: dict[str, Any] | None = None
         self._listeners: list[Callable[[], None]] = []
         self.audit: list[dict[str, Any]] = []
+        self.on_loss: Callable[[dict[str, Any]], None] | None = None
+        self.active_run_provider: Callable[[], str] | None = None
 
     def add_listener(self, callback: Callable[[], None]) -> None:
         self._listeners.append(callback)
@@ -62,6 +64,8 @@ class ControlSessionManager:
         session = self._session
         if session is None or self._monotonic() - session.last_heartbeat_mono <= session.lease_timeout_s:
             return None
+        if active_run_id is None and self.active_run_provider is not None:
+            active_run_id = self.active_run_provider()
         self._session = None
         self._loss = {
             "detected_at": utc_iso(self._wall()),
@@ -73,6 +77,8 @@ class ControlSessionManager:
             "action_taken": "none",
         }
         self._changed("control_lost", owner=session.owner, run_id=active_run_id or "")
+        if self.on_loss is not None:
+            self.on_loss(dict(self._loss))
         return self._loss
 
     def record_loss_action(self, action_taken: str) -> None:
