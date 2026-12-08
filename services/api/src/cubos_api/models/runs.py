@@ -101,6 +101,36 @@ class RunRecord(BaseModel):
     error: str | None = None
     artifacts: List[str] = Field(default_factory=list)
     fluid_state_id: int | None = None
+    # Snapshot taken when execution starts; None for runs that never started
+    # or were recorded before this field existed.
+    execution_context: Dict[str, Any] | None = None
+    failure: Dict[str, Any] | None = None
+
+
+class RunSummary(BaseModel):
+    run_id: str
+    state: RunState
+    created_at: float
+    started_at: float | None = None
+    finished_at: float | None = None
+    mock_mode: bool = False
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+    failure_code: str | None = None
+
+
+class RunListResponse(BaseModel):
+    active_run_id: str | None
+    total: int
+    runs: List[RunSummary]
+
+
+class ArtifactInfo(BaseModel):
+    name: str
+    size_bytes: int
+    sha256: str
+    media_type: str
+    modified_at: float
+    role: Literal["input", "output"]
 
 
 class RunEventsResponse(BaseModel):
@@ -132,3 +162,4 @@ class RunPlanResponse(BaseModel):
 class RunArtifactsResponse(BaseModel):
     run_id: str
     artifacts: List[str]
+    details: List[ArtifactInfo] = Field(default_factory=list)
