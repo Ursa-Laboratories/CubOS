@@ -208,11 +208,11 @@ contract does not make one up.
 `RunData.GetRunData(RunId)` (`cubos.sila.run-data/v1`) returns:
 
 - state and UTC timestamps
-- the submission provenance: server UUID, preset, bundle digest, SiLA service version, and execution ID
+- the submission provenance: server UUID, preset, bundle digest, SiLA service version, and execution ID, plus the caller. SiLA access is open, so `caller.name` is the control-session owner's declared name with `authenticated: false`, or empty when submitted without control. `human_in_the_loop` is `not_reported`.
 - input digests
 - `execution_context`, the identity snapshot taken when execution started: CubOS and API versions, build version and image digest, Python version and platform, controller type, and each instrument's type, vendor, model, serial number, and firmware version
 - the structured `failure` with its taxonomy
-- recognised measurements with their units, plus the raw result
+- recognised measurements with their units and `quality_flags` (missing values, values outside the declared range, or below a declared quality threshold), plus the raw result
 - artifact metadata: size, SHA-256, media type, modification time, and role
 
 Fields that CubOS does not know are `not_reported`. Runs recorded before this

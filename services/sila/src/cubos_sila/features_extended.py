@@ -512,8 +512,9 @@ class ControlSession(_Base):
         except ControlError as error:
             self.control_error(error, "ExecuteProtocolWithControl", run_id)
         execution_id = status.command_execution.command_execution_uuid
+        owner = self.services.control.state()["owner"]
         run = await self.call(
-            self.backend.execute_protocol(protocol_name, run_id, execution_id=execution_id),
+            self.backend.execute_protocol(protocol_name, run_id, execution_id=execution_id, caller=owner),
             "ExecuteProtocolWithControl", run_id,
         )
         return await observe_run(

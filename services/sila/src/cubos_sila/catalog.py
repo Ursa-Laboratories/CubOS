@@ -155,7 +155,8 @@ def error_catalog() -> dict[str, Any]:
     }
 
 
-def _quantity(measurement_type, field, quantity, unit, *, data_type="real", minimum=None, maximum=None, nullable=False, notes=""):
+def _quantity(measurement_type, field, quantity, unit, *, data_type="real", minimum=None, maximum=None, nullable=False,
+              notes="", quality_threshold=None):
     return {
         "measurement_type": measurement_type,
         "field": field,
@@ -170,6 +171,7 @@ def _quantity(measurement_type, field, quantity, unit, *, data_type="real", mini
         "minimum": minimum,
         "maximum": maximum,
         "nullable": nullable,
+        "quality_threshold": quality_threshold,
         "notes": notes,
     }
 
@@ -178,7 +180,7 @@ QUANTITIES: list[dict[str, Any]] = [
     _quantity("filmetrics_thickness", "thickness_nm", "film thickness", "nm", minimum=0.0, nullable=True,
               notes="null when the instrument returned no fit"),
     _quantity("filmetrics_thickness", "goodness_of_fit", "fit quality", "1", minimum=0.0, maximum=1.0, nullable=True,
-              notes="CubOS treats values below 0.6 as invalid measurements"),
+              quality_threshold=0.6, notes="CubOS treats values below quality_threshold as invalid measurements"),
     _quantity("uvvis_spectrum", "wavelengths", "wavelength", "nm", data_type="real_array", minimum=0.0),
     _quantity("uvvis_spectrum", "intensities", "detector intensity", None, data_type="real_array",
               notes="raw detector counts; the vendor driver does not declare a unit"),
@@ -243,6 +245,26 @@ def _matches(value: dict[str, Any]) -> str | None:
     return best
 
 
+def _quality_flags(value: dict[str, Any], descriptors: dict[str, dict[str, Any]]) -> list[str]:
+    flags = []
+    for field, descriptor in descriptors.items():
+        if field not in value:
+            continue
+        item = value[field]
+        numbers = item if isinstance(item, list) else [item]
+        if item is None or any(number is None for number in numbers):
+            flags.append(f"{field}:missing_value")
+            continue
+        numeric = [n for n in numbers if isinstance(n, (int, float)) and not isinstance(n, bool)]
+        low, high = descriptor["minimum"], descriptor["maximum"]
+        if any((low is not None and n < low) or (high is not None and n > high) for n in numeric):
+            flags.append(f"{field}:out_of_range")
+        threshold = descriptor.get("quality_threshold")
+        if threshold is not None and any(n < threshold for n in numeric):
+            flags.append(f"{field}:below_quality_threshold")
+    return flags
+
+
 def extract_measurements(result: Any) -> list[dict[str, Any]]:
     """Find recognised measurement payloads in a run result; unknown fields stay explicit."""
     found: list[dict[str, Any]] = []
@@ -262,7 +284,8 @@ def extract_measurements(result: Any) -> list[dict[str, Any]]:
                         "unit_status": descriptor["unit_status"] if descriptor else "not_in_contract",
                         "resolution_status": "not_reported_by_driver" if descriptor else "not_in_contract",
                     })
-                found.append({"measurement_type": measurement_type, "path": path, "values": values})
+                found.append({"measurement_type": measurement_type, "path": path, "values": values,
+                              "quality_flags": _quality_flags(value, descriptors)})
                 return
             for key, item in value.items():
                 visit(item, f"{path}.{key}")

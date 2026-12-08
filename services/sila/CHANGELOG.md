@@ -27,7 +27,8 @@ Changed:
 
 - `CubStatus.ActiveRunId` now reports the active CubOS run (it was always
   empty because the API had no run listing).
-- Submission provenance now includes `sila_service_version`.
+- Submission provenance now includes `sila_service_version`, the declared caller
+  (`authenticated: false`), and `human_in_the_loop: not_reported`.
 
 Requires a CubOS API that serves `GET /api/v1/runs` (this release). Against
 an older API, the new recovery and status features report the API as
