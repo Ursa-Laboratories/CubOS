@@ -16,6 +16,9 @@ from cubos_api.models.runs import (
     PlanStep,
     RunArtifactsResponse,
     RunEventsResponse,
+    RunListResponse,
+    RunState,
+    RunSummary,
     RunPlanResponse,
     RunRecord,
     RunSubmission,
@@ -68,6 +71,32 @@ def submit_run(body: RunSubmission, response: Response) -> RunRecord:
         raise HTTPException(400, str(exc)) from exc
     response.headers["Location"] = f"/api/v1/runs/{record.run_id}"
     return record
+
+
+@router.get("", response_model=RunListResponse)
+def list_runs(state: RunState | None = None, limit: int = 100) -> RunListResponse:
+    """List persisted runs newest first, with the run that currently owns execution."""
+    if not 0 <= limit <= 1000:
+        raise HTTPException(422, "limit must be between 0 and 1000")
+    manager = get_run_manager()
+    records, total = manager.list(state=state, limit=limit)
+    return RunListResponse(
+        active_run_id=manager.active_run_id,
+        total=total,
+        runs=[
+            RunSummary(
+                run_id=record.run_id,
+                state=record.state,
+                created_at=record.created_at,
+                started_at=record.started_at,
+                finished_at=record.finished_at,
+                mock_mode=record.mock_mode,
+                metadata=record.metadata,
+                failure_code=(record.failure or {}).get("code"),
+            )
+            for record in records
+        ],
+    )
 
 
 @router.get("/{run_id}", response_model=RunRecord)
@@ -141,7 +170,11 @@ def get_run_artifacts(run_id: str) -> RunArtifactsResponse:
     record = get_run_manager().get(run_id)
     if record is None:
         raise HTTPException(404, f"run {run_id!r} was not found")
-    return RunArtifactsResponse(run_id=run_id, artifacts=record.artifacts)
+    return RunArtifactsResponse(
+        run_id=run_id,
+        artifacts=record.artifacts,
+        details=get_run_manager().store.artifact_info(run_id),
+    )
 
 
 @router.get("/{run_id}/artifacts/{name}", response_class=FileResponse)
