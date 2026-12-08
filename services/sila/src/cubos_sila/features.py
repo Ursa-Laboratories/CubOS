@@ -8,7 +8,8 @@ from typing import Annotated
 
 from unitelabs.cdk import sila
 
-from .errors import BACKEND_ERRORS, RunCancelled, RunFailed, backend_call
+from .control import ControlError
+from .errors import BACKEND_ERRORS, RunCancelled, RunFailed, backend_call, raise_structured
 
 
 RunId = Annotated[str, sila.constraints.Pattern(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")]
@@ -86,6 +87,8 @@ class ProtocolExecution(sila.Feature):
         super().__init__(originator="ai.ursalabs", category="cubos.appliance", version="1.0", maturity_level="Draft")
         self.backend = backend
         self.poll_interval_s = poll_interval_s
+        self.journal = None
+        self.control = None
 
     @sila.UnobservableCommand(errors=BACKEND_ERRORS)
     async def list_protocols(self) -> list[ProtocolInfo]:
@@ -119,49 +122,22 @@ class ProtocolExecution(sila.Feature):
           State: The confirmed terminal state succeeded.
           RunJson: Complete CubOS run record as JSON.
         """
+        if self.control is not None:
+            try:
+                self.control.authorize(None, starts_run=True)
+            except ControlError as error:
+                code = "invalid_request" if error.code == "invalid_control_token" else "busy"
+                raise_structured(self.journal, code, str(error), command="ExecuteProtocol", run_id=run_id,
+                                 structured=False)
         execution_id = status.command_execution.command_execution_uuid
-        run = await backend_call(self.backend.execute_protocol(protocol_name, run_id, execution_id=execution_id))
-        completed: set[int] = set()
-        cursor = 0
-        total = -1
-        intermediate.send(RunProgress(run_id, run["state"], 0, -1, "", "", "", 0, total, "Run accepted"))
-        plan = await backend_call(self.backend.get_plan(run_id))
-        total = len(plan)
-        previous_state = None
-        while True:
-            run = await backend_call(self.backend.get_run(run_id))
-            events = await backend_call(self.backend.get_events(run_id, after=cursor))
-            state = run["state"]
-            if state in ("running", "cancel_requested"):
-                status.start()
-            for event in events:
-                sequence = int(event["sequence"])
-                if sequence <= cursor:
-                    continue
-                cursor = sequence
-                data = event.get("data") or {}
-                index = data.get("index", -1)
-                if event.get("kind") == "step" and not data.get("substep") and data.get("outcome") in ("completed", "skipped"):
-                    completed.add(index)
-                intermediate.send(RunProgress(
-                    run_id, state, cursor, index, str(data.get("command") or ""),
-                    str(data.get("substep") or ""), str(data.get("outcome") or ""),
-                    len(completed), total, str(event.get("message") or ""),
-                ))
-            if not events or state != previous_state:
-                intermediate.send(RunProgress(run_id, state, cursor, -1, "", "", "", len(completed), total, "Run state"))
-            previous_state = state
-            status.update(
-                progress=min(len(completed) / total, 1.0) if total > 0 and completed else None,
-                updated_lifetime=datetime.timedelta(hours=1),
-            )
-            if state == "succeeded":
-                return run_id, state, json.dumps(run, ensure_ascii=False, allow_nan=False)
-            if state == "failed":
-                raise RunFailed(f"Run {run_id} failed: {run.get('error') or 'See RunResults.GetRun'}")
-            if state == "cancelled":
-                raise RunCancelled(f"Run {run_id} was cancelled")
-            await asyncio.sleep(self.poll_interval_s)
+        run = await backend_call(
+            self.backend.execute_protocol(protocol_name, run_id, execution_id=execution_id),
+            journal=self.journal, command="ExecuteProtocol", run_id=run_id,
+        )
+        return await observe_run(
+            self.backend, run_id, run["state"], status=status, intermediate=intermediate,
+            poll_interval_s=self.poll_interval_s, journal=self.journal, command="ExecuteProtocol",
+        )
 
     @sila.UnobservableCommand(errors=BACKEND_ERRORS)
     async def cancel_run(self, run_id: RunId) -> str:
@@ -173,7 +149,77 @@ class ProtocolExecution(sila.Feature):
         Returns:
           State: Authoritative state after requesting cancellation. cancel_requested is not cancelled.
         """
-        return (await backend_call(self.backend.cancel_run(run_id)))["state"]
+        if self.control is not None:
+            try:
+                self.control.authorize(None, starts_run=False)
+            except ControlError as error:
+                code = "invalid_request" if error.code == "invalid_control_token" else "busy"
+                raise_structured(self.journal, code, str(error), command="CancelRun", run_id=run_id, structured=False)
+        return (await backend_call(
+            self.backend.cancel_run(run_id), journal=self.journal, command="CancelRun", run_id=run_id,
+        ))["state"]
+
+
+async def observe_run(
+    backend, run_id: str, initial_state: str, *, status, intermediate, poll_interval_s: float,
+    journal=None, command: str = "ExecuteProtocol", structured: bool = False,
+):
+    """Stream ordered progress for an existing run until it reaches a terminal state."""
+
+    def call(awaitable):
+        return backend_call(awaitable, journal=journal, command=command, run_id=run_id, structured=structured)
+
+    completed: set[int] = set()
+    cursor = 0
+    total = -1
+    intermediate.send(RunProgress(run_id, initial_state, 0, -1, "", "", "", 0, total, "Run accepted"))
+    plan = await call(backend.get_plan(run_id))
+    total = len(plan)
+    previous_state = None
+    while True:
+        run = await call(backend.get_run(run_id))
+        events = await call(backend.get_events(run_id, after=cursor))
+        state = run["state"]
+        if state in ("running", "cancel_requested"):
+            status.start()
+        for event in events:
+            sequence = int(event["sequence"])
+            if sequence <= cursor:
+                continue
+            cursor = sequence
+            data = event.get("data") or {}
+            index = data.get("index", -1)
+            if event.get("kind") == "step" and not data.get("substep") and data.get("outcome") in ("completed", "skipped"):
+                completed.add(index)
+            intermediate.send(RunProgress(
+                run_id, state, cursor, index, str(data.get("command") or ""),
+                str(data.get("substep") or ""), str(data.get("outcome") or ""),
+                len(completed), total, str(event.get("message") or ""),
+            ))
+        if not events or state != previous_state:
+            intermediate.send(RunProgress(run_id, state, cursor, -1, "", "", "", len(completed), total, "Run state"))
+        previous_state = state
+        status.update(
+            progress=min(len(completed) / total, 1.0) if total > 0 and completed else None,
+            updated_lifetime=datetime.timedelta(hours=1),
+        )
+        if state == "succeeded":
+            return run_id, state, json.dumps(run, ensure_ascii=False, allow_nan=False)
+        if state in ("failed", "cancelled"):
+            failure = run.get("failure") if isinstance(run.get("failure"), dict) else {}
+            message = (
+                f"Run {run_id} failed: {run.get('error') or 'See RunResults.GetRun'}"
+                if state == "failed" else f"Run {run_id} was cancelled"
+            )
+            if journal is None:
+                raise (RunFailed if state == "failed" else RunCancelled)(message)
+            raise_structured(
+                journal, "run_failed" if state == "failed" else "run_cancelled", message,
+                command=command, run_id=run_id, structured=structured,
+                details={"failure_code": failure.get("code") or "not_reported",
+                         "step_index": failure.get("step_index"), "step_command": failure.get("command")},
+            )
+        await asyncio.sleep(poll_interval_s)
 
 
 class RunResults(sila.Feature):
