@@ -11,6 +11,7 @@ from urllib.parse import quote
 
 import httpx
 
+from . import __version__
 from .config import ProtocolPreset, Settings
 from .errors import BackendError
 
@@ -107,9 +108,12 @@ class CubOSBackend:
         paths = {
             "health": "/api/v1/health", "version": "/api/v1/version",
             "capabilities": "/api/v1/capabilities", "position": "/api/v1/gantry/position",
+            "runs": "/api/v1/runs",
         }
         observations = await asyncio.gather(
-            *(self._json("GET", path) for path in paths.values()), return_exceptions=True,
+            *(self._json("GET", path, params={"limit": 0} if name == "runs" else None)
+              for name, path in paths.items()),
+            return_exceptions=True,
         )
         for name, value in zip(paths, observations):
             if isinstance(value, BackendError):
@@ -124,7 +128,26 @@ class CubOSBackend:
                     result["api_available"] = value.get("status") == "ok"
                 elif name == "position" and type(value.get("connected")) is bool:
                     result["hardware_connected"] = value["connected"]
+                elif name == "runs" and isinstance(value.get("active_run_id"), str):
+                    result["active_run_id"] = value["active_run_id"]
         return result
+
+    async def list_runs(self, *, state: str | None = None, limit: int = 100) -> dict[str, Any]:
+        params: dict[str, Any] = {"limit": limit}
+        if state:
+            params["state"] = state
+        result = await self._json("GET", "/api/v1/runs", params=params)
+        runs = result.get("runs")
+        if not isinstance(runs, list) or any(not isinstance(run, dict) for run in runs):
+            raise BackendError("unavailable", "CubOS API returned an invalid run list")
+        return result
+
+    async def get_artifact_details(self, run_id: str) -> list[dict[str, Any]]:
+        result = await self._json("GET", self._run_path(run_id) + "/artifacts")
+        details = result.get("details", [])
+        if not isinstance(details, list) or any(not isinstance(item, dict) for item in details):
+            raise BackendError("unavailable", "CubOS API returned invalid artifact metadata")
+        return details
 
     async def list_protocols(self) -> list[dict[str, Any]]:
         return [
@@ -174,7 +197,7 @@ class CubOSBackend:
         provenance: dict[str, Any] = {
             "server_uuid": self.settings.server_uuid,
             "preset": preset.name, "bundle_sha256": preset.bundle.sha256,
-            "mock_mode": preset.mock_mode,
+            "mock_mode": preset.mock_mode, "sila_service_version": __version__,
         }
         if execution_id is not None:
             provenance["execution_id"] = execution_id
