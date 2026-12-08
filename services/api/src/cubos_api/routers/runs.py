@@ -79,6 +79,9 @@ def list_runs(state: RunState | None = None, limit: int = 100) -> RunListRespons
     if not 0 <= limit <= 1000:
         raise HTTPException(422, "limit must be between 0 and 1000")
     manager = get_run_manager()
+    if limit == 0 and state is None:
+        # Status pollers ask only for the active run; skip parsing every record.
+        return RunListResponse(active_run_id=manager.active_run_id, total=manager.store.count(), runs=[])
     records, total = manager.list(state=state, limit=limit)
     return RunListResponse(
         active_run_id=manager.active_run_id,

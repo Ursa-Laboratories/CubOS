@@ -232,6 +232,9 @@ class RunStore:
             ))
         return details
 
+    def count(self) -> int:
+        return sum(1 for _ in self.base_dir.glob("*/run.json"))
+
     def records(self) -> list[RunRecord]:
         records = []
         for path in self.base_dir.glob("*/run.json"):

@@ -803,7 +803,7 @@ class FaultInjection(_Base):
         injector = self._require("InjectFault")
         if scenario == "lock_conflict":
             try:
-                self.services.fault_session = self.services.control.acquire("fault-injector", None)
+                self.services.fault_session = self.services.control.acquire("fault-injector", 3600)
             except ControlError as error:
                 self.control_error(error, "InjectFault")
             self.services.monitor.notify()
