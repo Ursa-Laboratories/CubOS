@@ -1139,6 +1139,8 @@ class Mill:
         z_coordinate: float = 0.00,
         coordinates: Coordinates = None,
         travel_z: Optional[float] = None,
+        *,
+        xy_feed_rate: Optional[float] = None,
     ) -> None:
         """
         Move the mill to the specified coordinates.
@@ -1159,6 +1161,8 @@ class Mill:
             z_coordinate (float): Z coordinate.
             coordinates (Coordinates): Target coordinates object (overrides x/y/z params).
             travel_z (float): Machine-space Z to hold during XY travel.
+            xy_feed_rate (float): Optional positive feed rate for X/Y move segments,
+                including XY travel while transiting at ``travel_z``.
         """
         goto = (
             Coordinates(x=x_coordinate, y=y_coordinate, z=z_coordinate)
@@ -1168,6 +1172,17 @@ class Mill:
         self._validate_target_coordinates(goto)
         if travel_z is not None:
             self._validate_finite_coordinate(travel_z, "travel Z")
+        if xy_feed_rate is not None:
+            try:
+                xy_feed_rate = float(xy_feed_rate)
+            except (TypeError, ValueError) as exc:
+                raise ValueError(
+                    f"XY feed rate must be finite and positive; got {xy_feed_rate!r}."
+                ) from exc
+            if not math.isfinite(xy_feed_rate) or xy_feed_rate <= 0:
+                raise ValueError(
+                    f"XY feed rate must be finite and positive; got {xy_feed_rate!r}."
+                )
         # The current position only prunes redundant steps below; every
         # emitted G-code is absolute, so a transient status-read failure
         # must not kill a run mid-motion. Fall back to emitting the full
@@ -1199,11 +1214,12 @@ class Mill:
 
         if travel_z is None:
             commands = self._build_direct_move(
-                current_coordinates, target_coordinates
+                current_coordinates, target_coordinates, xy_feed_rate=xy_feed_rate
             )
         else:
             commands = self._build_transit_move(
-                current_coordinates, target_coordinates, travel_z
+                current_coordinates, target_coordinates, travel_z,
+                xy_feed_rate=xy_feed_rate,
             )
         for cmd in commands:
             self.execute_command(cmd)
@@ -1248,6 +1264,8 @@ class Mill:
         self,
         current_coordinates: Coordinates,
         target_coordinates: Coordinates,
+        *,
+        xy_feed_rate: Optional[float] = None,
     ):
         """Direct move from current to target, axis-by-axis.
 
@@ -1261,15 +1279,16 @@ class Mill:
         every axis is then emitted unconditionally — safe because the
         commands are absolute.
         """
-        f = f" F{self.default_feed_rate}"
+        xy_f = f" F{self.default_feed_rate if xy_feed_rate is None else xy_feed_rate}"
+        z_f = f" F{self.default_feed_rate}"
         self._validate_target_coordinates(target_coordinates)
         commands = []
         if current_coordinates is None or target_coordinates.x != current_coordinates.x:
-            commands.append(f"G01 X{target_coordinates.x}{f}")
+            commands.append(f"G01 X{target_coordinates.x}{xy_f}")
         if current_coordinates is None or target_coordinates.y != current_coordinates.y:
-            commands.append(f"G01 Y{target_coordinates.y}{f}")
+            commands.append(f"G01 Y{target_coordinates.y}{xy_f}")
         if current_coordinates is None or target_coordinates.z != current_coordinates.z:
-            commands.append(f"G01 Z{target_coordinates.z}{f}")
+            commands.append(f"G01 Z{target_coordinates.z}{z_f}")
         return commands
 
     def _build_transit_move(
@@ -1277,6 +1296,8 @@ class Mill:
         current_coordinates: Coordinates,
         target_coordinates: Coordinates,
         travel_z: float,
+        *,
+        xy_feed_rate: Optional[float] = None,
     ):
         """Transit via ``travel_z``, axis-by-axis: lift → X → Y → descend.
 
@@ -1291,16 +1312,17 @@ class Mill:
         unconditionally — safe because the commands are absolute and the
         lift happens first.
         """
-        f = f" F{self.default_feed_rate}"
+        xy_f = f" F{self.default_feed_rate if xy_feed_rate is None else xy_feed_rate}"
+        z_f = f" F{self.default_feed_rate}"
         self._validate_target_coordinates(target_coordinates)
         self._validate_finite_coordinate(travel_z, "travel Z")
         commands = []
         if current_coordinates is None or current_coordinates.z != travel_z:
-            commands.append(f"G01 Z{travel_z}{f}")
+            commands.append(f"G01 Z{travel_z}{z_f}")
         if current_coordinates is None or target_coordinates.x != current_coordinates.x:
-            commands.append(f"G01 X{target_coordinates.x}{f}")
+            commands.append(f"G01 X{target_coordinates.x}{xy_f}")
         if current_coordinates is None or target_coordinates.y != current_coordinates.y:
-            commands.append(f"G01 Y{target_coordinates.y}{f}")
+            commands.append(f"G01 Y{target_coordinates.y}{xy_f}")
         if target_coordinates.z != travel_z:
-            commands.append(f"G01 Z{target_coordinates.z}{f}")
+            commands.append(f"G01 Z{target_coordinates.z}{z_f}")
         return commands

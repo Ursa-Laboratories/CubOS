@@ -31,6 +31,7 @@ def test_move_to_preserves_xyz_without_hidden_z_flip(mock_mill_cls) -> None:
         y_coordinate=100.0,
         z_coordinate=40.0,
         travel_z=None,
+        xy_feed_rate=None,
     )
 
 
@@ -76,6 +77,7 @@ def test_boundary_translation(mock_mill_cls) -> None:
         y_coordinate=200.0,
         z_coordinate=80.0,
         travel_z=None,
+        xy_feed_rate=None,
     )
 
 
@@ -89,6 +91,7 @@ def test_travel_z_translates_to_machine_space(mock_mill_cls) -> None:
         y_coordinate=100.0,
         z_coordinate=40.0,
         travel_z=70.0,
+        xy_feed_rate=None,
     )
 
 

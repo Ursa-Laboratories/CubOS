@@ -77,7 +77,9 @@ Raise the tool clear of labware before moving sideways.
 6. **Calibrate.** Opens the [calibration wizard](calibrate-gantry.md).
 7. **Move To.** Enter the head’s X, Y, and Z coordinates in millimeters.
    Each field starts at 0. **Go** is available when all three coordinates
-   are within the configured travel and the gantry is ready.
+   are within the configured travel and the gantry is ready. X and Y move
+   in sequence at up to 2,000 mm/min, subject to each controller axis limit.
+   Z uses the gantry’s configured default feed rate.
 8. **Connection.** Shows status and **Disconnect**.
 9. **Advanced.** Controller settings, hold/resume, jog cancel, reset, and
    alarm controls. Use with the [recovery guide](../troubleshooting.md).

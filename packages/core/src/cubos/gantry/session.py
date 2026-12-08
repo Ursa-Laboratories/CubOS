@@ -29,6 +29,9 @@ from cubos.gantry.yaml_schema import GantryYamlSchema
 from cubos.protocol_engine.setup import setup_protocol
 
 
+MANUAL_MOVE_XY_FEED_RATE = 2000.0
+
+
 @dataclass(frozen=True)
 class GantryPositionSnapshot:
     x: float = 0.0
@@ -449,7 +452,7 @@ class GantrySession:
         with self._locked_gantry() as gantry:
             self._validate_manual_move_target_locked(x=x, y=y, z=z)
             self._clear_jog_history_locked()
-            gantry.move_to(x=float(x), y=float(y), z=float(z))
+            gantry.move_to(x=float(x), y=float(y), z=float(z), xy_feed_rate=MANUAL_MOVE_XY_FEED_RATE)
         return self.position()
 
     def jog(
@@ -1097,7 +1100,7 @@ class GantrySession:
                     return
                 self._validate_manual_move_target_locked(x=x, y=y, z=z)
                 self._clear_jog_history_locked()
-                self._require_connected().move_to(x=x, y=y, z=z)
+                self._require_connected().move_to(x=x, y=y, z=z, xy_feed_rate=MANUAL_MOVE_XY_FEED_RATE)
         except Exception as exc:
             self.logger.error("Background move to (%s, %s, %s) failed: %s", x, y, z, exc, exc_info=True)
             self._move_error = str(exc)
