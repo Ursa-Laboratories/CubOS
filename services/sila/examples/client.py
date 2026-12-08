@@ -78,6 +78,63 @@ async def run(args: argparse.Namespace) -> None:
             show({"saved": str(args.output), "bytes": len(response["Content"])})
         elif args.action == "cancel":
             show(await command(client, "ProtocolExecution", "CancelRun").execute({"RunId": args.run_id}))
+        elif args.action == "status":
+            show(await client.get_property(f"{NAMESPACE}/ApplianceState/v1/Property/CurrentStatus").read())
+            show(await command(client, "ControlSession", "GetControlState").execute())
+        elif args.action == "recover":
+            run_id = args.run_id or (await command(client, "RunRecovery", "GetActiveRun").execute())["RunId"]
+            show({"runs": (await command(client, "RunRecovery", "ListRuns").execute(
+                {"StateFilter": "any", "Limit": args.limit},
+            ))["Runs"]})
+            if not run_id:
+                show({"recovered": None, "reason": "no active run; pass --run-id to observe a finished run"})
+                return
+            execution = await command(client, "RunRecovery", "ObserveRun").execute({"RunId": run_id})
+            await observe_progress(execution)
+            show({"recovered": run_id, "state": (await execution.get_responses())["State"]})
+            await show_run_data(client, run_id)
+        elif args.action == "run-data":
+            await show_run_data(client, args.run_id)
+        elif args.action == "errors":
+            show(await command(client, "ErrorReporting", "GetClockStatus").execute())
+            show(await command(client, "ErrorReporting", "GetErrors").execute(
+                {"AfterSequence": args.after, "RunId": args.run_id or "", "Limit": args.limit},
+            ))
+        elif args.action == "controlled-run":
+            await controlled_run(client, args)
+
+
+async def show_run_data(client: Client, run_id: str) -> None:
+    data = json.loads((await command(client, "RunData", "GetRunData").execute({"RunId": run_id}))["RunDataJson"])
+    show({key: data[key] for key in ("run_id", "state", "mode", "execution_context", "failure", "measurements", "artifacts")})
+
+
+async def controlled_run(client: Client, args: argparse.Namespace) -> None:
+    """Acquire control, run with a heartbeat, always release, then fetch typed run data."""
+    run_id = args.run_id or str(uuid4())
+    grant = await command(client, "ControlSession", "AcquireControl").execute(
+        {"ClientName": args.client_name, "LeaseTimeout": args.lease},
+    )
+    token, lease = grant["ControlToken"], grant["AppliedLeaseTimeout"]
+    show({"run_id": run_id, "owner": args.client_name, "lease_timeout_s": lease})
+
+    async def heartbeat():
+        while True:
+            await asyncio.sleep(max(lease / 3, 0.2))
+            await command(client, "ControlSession", "RenewControl").execute({"ControlToken": token})
+
+    beat = asyncio.create_task(heartbeat())
+    try:
+        execution = await command(client, "ControlSession", "ExecuteProtocolWithControl").execute(
+            {"ProtocolName": args.protocol, "RunId": run_id, "ControlToken": token},
+        )
+        await asyncio.gather(observe_progress(execution), observe_status(execution))
+        show({"state": (await execution.get_responses())["State"]})
+    finally:
+        beat.cancel()
+        await asyncio.gather(beat, return_exceptions=True)
+        await command(client, "ControlSession", "ReleaseControl").execute({"ControlToken": token})
+    await show_run_data(client, run_id)
 
 
 def parser() -> argparse.ArgumentParser:
@@ -93,6 +150,20 @@ def parser() -> argparse.ArgumentParser:
     execute.add_argument("--run-id", help="Persist this ID before submitting; retrieve it after a disconnect")
     for action in ("get-run", "artifacts", "cancel"):
         actions.add_parser(action).add_argument("run_id")
+    actions.add_parser("status", help="Read cached readiness, motion, and control-session state")
+    recover = actions.add_parser("recover", help="Find the active (or given) run and observe it without submitting")
+    recover.add_argument("--run-id")
+    recover.add_argument("--limit", type=int, default=10)
+    actions.add_parser("run-data", help="Typed run data with execution identity and artifact digests").add_argument("run_id")
+    errors = actions.add_parser("errors", help="Clock semantics and journaled structured errors")
+    errors.add_argument("--after", type=int, default=0)
+    errors.add_argument("--run-id")
+    errors.add_argument("--limit", type=int, default=100)
+    controlled = actions.add_parser("controlled-run", help="Acquire control, run with a heartbeat, release, fetch data")
+    controlled.add_argument("protocol", nargs="?", default="mock-measurement")
+    controlled.add_argument("--run-id")
+    controlled.add_argument("--client-name", default="reference-client")
+    controlled.add_argument("--lease", type=int, default=30)
     download = actions.add_parser("download")
     download.add_argument("run_id")
     download.add_argument("artifact")

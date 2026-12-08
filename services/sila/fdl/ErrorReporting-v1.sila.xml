@@ -1,0 +1,306 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>ErrorReporting</Identifier>
+  <DisplayName>Error Reporting</DisplayName>
+  <Description>
+    Structured, persisted errors with stable codes and documented clock semantics.
+
+    Every error raised by any feature of this server is journaled before it is sent.
+    Order records by Sequence; Timestamp is UTC from the host clock (see GetClockStatus).
+  </Description>
+  <Command>
+    <Identifier>GetClockStatus</Identifier>
+    <DisplayName>Get Clock Status</DisplayName>
+    <Description>Report the time source, time zone, format, and synchronization status.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>Clock</Identifier>
+      <DisplayName>Clock</DisplayName>
+      <Description>Clock semantics for all timestamps reported by this server.</Description>
+      <DataType>
+        <Structure>
+          <Element>
+            <Identifier>ServerTime</Identifier>
+            <DisplayName>Server Time</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>TimeSource</Identifier>
+            <DisplayName>Time Source</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Timezone</Identifier>
+            <DisplayName>Timezone</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Format</Identifier>
+            <DisplayName>Format</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>SyncStatus</Identifier>
+            <DisplayName>Sync Status</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>SyncStatusSource</Identifier>
+            <DisplayName>Sync Status Source</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Ordering</Identifier>
+            <DisplayName>Ordering</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Semantics</Identifier>
+            <DisplayName>Semantics</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+        </Structure>
+      </DataType>
+    </Response>
+  </Command>
+  <Command>
+    <Identifier>GetErrorCatalog</Identifier>
+    <DisplayName>Get Error Catalog</DisplayName>
+    <Description>Return every error code, recovery category, and run failure code this server can report.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>CatalogJson</Identifier>
+      <DisplayName>Catalog Json</DisplayName>
+      <Description>Schema cubos.sila.error-catalog/v1.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+  </Command>
+  <Command>
+    <Identifier>GetErrors</Identifier>
+    <DisplayName>Get Errors</DisplayName>
+    <Description>Return journaled errors after a sequence number.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>AfterSequence</Identifier>
+      <DisplayName>After Sequence</DisplayName>
+      <Description>Return errors with a larger Sequence; 0 returns the oldest retained errors.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+          <Constraints>
+            <MinimalInclusive>0</MinimalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>Only errors for this run, or an empty string for all.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>Limit</Identifier>
+      <DisplayName>Limit</DisplayName>
+      <Description>Maximum number of errors to return.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+          <Constraints>
+            <MinimalInclusive>1</MinimalInclusive>
+            <MaximalInclusive>1000</MaximalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>Errors</Identifier>
+      <DisplayName>Errors</DisplayName>
+      <Description>Structured error records in Sequence order.</Description>
+      <DataType>
+        <List>
+          <DataType>
+            <Structure>
+              <Element>
+                <Identifier>Sequence</Identifier>
+                <DisplayName>Sequence</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>Integer</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Timestamp</Identifier>
+                <DisplayName>Timestamp</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Code</Identifier>
+                <DisplayName>Code</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>SilaError</Identifier>
+                <DisplayName>Sila Error</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Category</Identifier>
+                <DisplayName>Category</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Transience</Identifier>
+                <DisplayName>Transience</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>ExecutionEffect</Identifier>
+                <DisplayName>Execution Effect</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>PostErrorDeviceState</Identifier>
+                <DisplayName>Post Error Device State</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>RecoveryCategory</Identifier>
+                <DisplayName>Recovery Category</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>AllowedNextActions</Identifier>
+                <DisplayName>Allowed Next Actions</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <List>
+                    <DataType>
+                      <Basic>String</Basic>
+                    </DataType>
+                  </List>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Message</Identifier>
+                <DisplayName>Message</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Command</Identifier>
+                <DisplayName>Command</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>RunId</Identifier>
+                <DisplayName>Run Id</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Origin</Identifier>
+                <DisplayName>Origin</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Injected</Identifier>
+                <DisplayName>Injected</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>Boolean</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>DetailsJson</Identifier>
+                <DisplayName>Details Json</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+            </Structure>
+          </DataType>
+        </List>
+      </DataType>
+    </Response>
+  </Command>
+  <Property>
+    <Identifier>LastErrorSequence</Identifier>
+    <DisplayName>Last Error Sequence</DisplayName>
+    <Description>The Sequence of the most recent journaled error; 0 when none.</Description>
+    <Observable>Yes</Observable>
+    <DataType>
+      <Basic>Integer</Basic>
+    </DataType>
+  </Property>
+</Feature>
