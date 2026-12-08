@@ -269,7 +269,10 @@ simultaneous requests, exactly one succeeds and the other gets
 - Any client can read the state, including the owner name, through
   `GetControlState` or the observable `ControlState` property.
 - The owner sends its token to `ExecuteProtocolWithControl` and
-  `CancelRunWithControl`, and calls `RenewControl` within the lease.
+  `CancelRunWithControl`, and calls `RenewControl` within the lease, also
+  while observing a run.
+- `RecordCalibration` and `RecordQualification` are refused with
+  `ControlLocked`.
 - The v1 `ExecuteProtocol` and `CancelRun` return `CubBusy` to anyone else.
 - `ForceReleaseControl` clears the session only with the administrator token
   (`control_admin_token_env`). It is disabled when no admin token is
