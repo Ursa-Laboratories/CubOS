@@ -11,7 +11,8 @@ import yaml
 from . import catalog
 from .control import ControlError
 from .errors import (
-    BACKEND_ERRORS, CONTROL_ERRORS, FaultInjectionDisabled, RunCancelled, RunFailed, backend_call, raise_structured,
+    BACKEND_ERRORS, CONTROL_ERRORS, FaultInjectionDisabled, InvalidRequest, RunCancelled, RunFailed, backend_call,
+    raise_structured,
 )
 from .faults import OPERATIONS, SCENARIOS
 from .features import RunId, RunProgress, observe_run
@@ -422,7 +423,7 @@ class ControlSession(_Base):
             self.control_error(error, "ReleaseControl")
         self.services.monitor.notify()
 
-    @sila.UnobservableCommand(errors=(*CONTROL_ERRORS, FaultInjectionDisabled))
+    @sila.UnobservableCommand(errors=CONTROL_ERRORS)
     async def force_release_control(self, admin_token: str, requested_by: ClientName, reason: str) -> str:
         """Administratively clear another client's control session (role-gated and attributed).
 
@@ -714,7 +715,7 @@ class InstrumentState(_Base):
         """
         return await self._states()
 
-    @sila.UnobservableCommand(errors=CONTROL_ERRORS)
+    @sila.UnobservableCommand(errors=(*CONTROL_ERRORS, InvalidRequest))
     async def record_calibration(self, instrument: str, performed_at: str, valid_for: ValidDays,
                                  performed_by: ClientName) -> InstrumentSelfState:
         """Record a completed calibration; the change is visible immediately through GetInstrumentStates.
@@ -730,7 +731,7 @@ class InstrumentState(_Base):
         """
         return await self._record("calibration", instrument, performed_at, valid_for, performed_by)
 
-    @sila.UnobservableCommand(errors=CONTROL_ERRORS)
+    @sila.UnobservableCommand(errors=(*CONTROL_ERRORS, InvalidRequest))
     async def record_qualification(self, instrument: str, performed_at: str, valid_for: ValidDays,
                                    performed_by: ClientName) -> InstrumentSelfState:
         """Record a completed qualification; the change is visible immediately through GetInstrumentStates.
@@ -785,7 +786,7 @@ class FaultInjection(_Base):
         self._require("ListFaultScenarios")
         return _json({"scenarios": SCENARIOS, "operations": list(OPERATIONS)})
 
-    @sila.UnobservableCommand(errors=(FaultInjectionDisabled, *CONTROL_ERRORS))
+    @sila.UnobservableCommand(errors=(FaultInjectionDisabled, InvalidRequest, *CONTROL_ERRORS))
     async def inject_fault(
         self,
         scenario: Annotated[str, sila.constraints.Set(list(SCENARIOS))],

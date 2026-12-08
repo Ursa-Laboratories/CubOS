@@ -50,8 +50,10 @@ class Services:
             refresh_interval_s=settings.status_refresh_interval_s,
             stale_after_s=settings.status_stale_after_s,
         )
-        self.monitor.on_loss = self._on_loss
+        self.control.on_loss = self._on_loss
+        self.control.active_run_provider = lambda: self.monitor.current()["active_run_id"]
         self.control.add_listener(self._control_changed)
+        self._tasks: set[asyncio.Task] = set()
         self.records = InstrumentRecords(settings)
         self.feature_names: list[str] = []
 
@@ -69,7 +71,7 @@ class Services:
     def instrument_names(self) -> set[str]:
         return set(configured_instruments(self.settings))
 
-    async def _on_loss(self, loss: dict) -> None:
+    def _on_loss(self, loss: dict) -> None:
         self.journal.record(
             "control_loss_latched",
             f"control session of {loss['owner']!r} lost: no heartbeat within {loss['lease_timeout_s']} s",
@@ -79,6 +81,15 @@ class Services:
         run_id = loss.get("run_id_at_loss")
         if self.settings.control_loss_action != "cancel_active_run" or not run_id:
             return
+        try:
+            task = asyncio.get_running_loop().create_task(self._cancel_after_loss(run_id))
+        except RuntimeError:
+            self.control.record_loss_action("cancel_failed:no_event_loop")
+            return
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _cancel_after_loss(self, run_id: str) -> None:
         try:
             record = await self.backend.cancel_run(run_id)
             self.control.record_loss_action(f"cancel_requested:{record.get('state', 'unknown')}")
