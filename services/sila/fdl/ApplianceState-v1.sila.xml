@@ -1,0 +1,324 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>ApplianceState</Identifier>
+  <DisplayName>Appliance State</DisplayName>
+  <Description>
+    Readiness and operation state from a cached poll, so reads never wait on the
+    instrument.
+
+    Readiness values and transitions are listed by GetStateModel.
+  </Description>
+  <Command>
+    <Identifier>GetModules</Identifier>
+    <DisplayName>Get Modules</DisplayName>
+    <Description>
+      Describe the modules (instruments) each configured preset uses and what they can
+      measure.
+    </Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>ModulesJson</Identifier>
+      <DisplayName>Modules Json</DisplayName>
+      <Description>Schema cubos.sila.modules/v1, derived from the loaded configuration at startup.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>GetStateModel</Identifier>
+    <DisplayName>Get State Model</DisplayName>
+    <Description>Return the named run, readiness, motion, and control-loss states and their transitions.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>StateModelJson</Identifier>
+      <DisplayName>State Model Json</DisplayName>
+      <Description>Schema cubos.sila.state-model/v1.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+  </Command>
+  <Property>
+    <Identifier>CurrentStatus</Identifier>
+    <DisplayName>Current Status</DisplayName>
+    <Description>The latest cached appliance status; AgeMs reports its age and Stale marks it unknown.</Description>
+    <Observable>No</Observable>
+    <DataType>
+      <Structure>
+        <Element>
+          <Identifier>Readiness</Identifier>
+          <DisplayName>Readiness</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>OperationState</Identifier>
+          <DisplayName>Operation State</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ActiveRunId</Identifier>
+          <DisplayName>Active Run Id</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>MotionState</Identifier>
+          <DisplayName>Motion State</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>HardwareConnection</Identifier>
+          <DisplayName>Hardware Connection</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ControlLoss</Identifier>
+          <DisplayName>Control Loss</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ApiAvailable</Identifier>
+          <DisplayName>Api Available</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Boolean</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>SoftwareVersion</Identifier>
+          <DisplayName>Software Version</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>Reasons</Identifier>
+          <DisplayName>Reasons</DisplayName>
+          <Description></Description>
+          <DataType>
+            <List>
+              <DataType>
+                <Basic>String</Basic>
+              </DataType>
+            </List>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ObservedAt</Identifier>
+          <DisplayName>Observed At</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>AgeMs</Identifier>
+          <DisplayName>Age Ms</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>Stale</Identifier>
+          <DisplayName>Stale</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Boolean</Basic>
+          </DataType>
+        </Element>
+      </Structure>
+    </DataType>
+  </Property>
+  <Property>
+    <Identifier>Status</Identifier>
+    <DisplayName>Status</DisplayName>
+    <Description>
+      Appliance status, emitted when readiness, operation, motion, connection, or control-
+      loss state changes.
+    </Description>
+    <Observable>Yes</Observable>
+    <DataType>
+      <Structure>
+        <Element>
+          <Identifier>Readiness</Identifier>
+          <DisplayName>Readiness</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>OperationState</Identifier>
+          <DisplayName>Operation State</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ActiveRunId</Identifier>
+          <DisplayName>Active Run Id</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>MotionState</Identifier>
+          <DisplayName>Motion State</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>HardwareConnection</Identifier>
+          <DisplayName>Hardware Connection</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ControlLoss</Identifier>
+          <DisplayName>Control Loss</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ApiAvailable</Identifier>
+          <DisplayName>Api Available</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Boolean</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>SoftwareVersion</Identifier>
+          <DisplayName>Software Version</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>Reasons</Identifier>
+          <DisplayName>Reasons</DisplayName>
+          <Description></Description>
+          <DataType>
+            <List>
+              <DataType>
+                <Basic>String</Basic>
+              </DataType>
+            </List>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ObservedAt</Identifier>
+          <DisplayName>Observed At</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>AgeMs</Identifier>
+          <DisplayName>Age Ms</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>Stale</Identifier>
+          <DisplayName>Stale</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Boolean</Basic>
+          </DataType>
+        </Element>
+      </Structure>
+    </DataType>
+  </Property>
+  <DefinedExecutionError>
+    <Identifier>InvalidProtocol</Identifier>
+    <DisplayName>Invalid Protocol</DisplayName>
+    <Description>The named preset is unknown or its protocol bundle is invalid.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>CubBusy</Identifier>
+    <DisplayName>Cub Busy</DisplayName>
+    <Description>The CubOS runtime is already performing an incompatible operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendAuthenticationFailed</Identifier>
+    <DisplayName>Backend Authentication Failed</DisplayName>
+    <Description>The CubOS API rejected this service&apos;s credentials.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendUnavailable</Identifier>
+    <DisplayName>Backend Unavailable</DisplayName>
+    <Description>The CubOS API could not be reached or returned an invalid response.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownRun</Identifier>
+    <DisplayName>Unknown Run</DisplayName>
+    <Description>The run identifier is not present in CubOS persistence.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownArtifact</Identifier>
+    <DisplayName>Unknown Artifact</DisplayName>
+    <Description>The requested artifact does not belong to the run.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunConflict</Identifier>
+    <DisplayName>Run Conflict</DisplayName>
+    <Description>The run identifier is already associated with a different submission.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ArtifactTooLarge</Identifier>
+    <DisplayName>Artifact Too Large</DisplayName>
+    <Description>The artifact exceeds the configured transfer size limit.</Description>
+  </DefinedExecutionError>
+</Feature>

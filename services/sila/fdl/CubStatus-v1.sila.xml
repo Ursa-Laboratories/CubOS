@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>CubStatus</Identifier>
+  <DisplayName>Cub Status</DisplayName>
+  <Description>CubOS API availability and hardware state, with unknown reported explicitly.</Description>
+  <Property>
+    <Identifier>ActiveRunId</Identifier>
+    <DisplayName>Active Run Id</DisplayName>
+    <Description>The active CubOS run identifier, or an empty string when none is known.</Description>
+    <Observable>No</Observable>
+    <DataType>
+      <Basic>String</Basic>
+    </DataType>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Property>
+  <Property>
+    <Identifier>ExecutionState</Identifier>
+    <DisplayName>Execution State</DisplayName>
+    <Description>The authoritative CubOS execution state, or unknown when unavailable.</Description>
+    <Observable>No</Observable>
+    <DataType>
+      <Basic>String</Basic>
+    </DataType>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Property>
+  <Property>
+    <Identifier>HardwareConnectionState</Identifier>
+    <DisplayName>Hardware Connection State</DisplayName>
+    <Description>Connected, disconnected, or unknown according to the CubOS runtime.</Description>
+    <Observable>No</Observable>
+    <DataType>
+      <Basic>String</Basic>
+    </DataType>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Property>
+  <Property>
+    <Identifier>ServiceAvailable</Identifier>
+    <DisplayName>Service Available</DisplayName>
+    <Description>Whether the CubOS API is reachable and healthy; this does not imply hardware readiness.</Description>
+    <Observable>No</Observable>
+    <DataType>
+      <Basic>Boolean</Basic>
+    </DataType>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Property>
+  <Property>
+    <Identifier>SoftwareVersion</Identifier>
+    <DisplayName>Software Version</DisplayName>
+    <Description>The software version reported by CubOS, or unknown when unavailable.</Description>
+    <Observable>No</Observable>
+    <DataType>
+      <Basic>String</Basic>
+    </DataType>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Property>
+  <DefinedExecutionError>
+    <Identifier>InvalidProtocol</Identifier>
+    <DisplayName>Invalid Protocol</DisplayName>
+    <Description>The named preset is unknown or its protocol bundle is invalid.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>CubBusy</Identifier>
+    <DisplayName>Cub Busy</DisplayName>
+    <Description>The CubOS runtime is already performing an incompatible operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendAuthenticationFailed</Identifier>
+    <DisplayName>Backend Authentication Failed</DisplayName>
+    <Description>The CubOS API rejected this service&apos;s credentials.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendUnavailable</Identifier>
+    <DisplayName>Backend Unavailable</DisplayName>
+    <Description>The CubOS API could not be reached or returned an invalid response.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownRun</Identifier>
+    <DisplayName>Unknown Run</DisplayName>
+    <Description>The run identifier is not present in CubOS persistence.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownArtifact</Identifier>
+    <DisplayName>Unknown Artifact</DisplayName>
+    <Description>The requested artifact does not belong to the run.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunConflict</Identifier>
+    <DisplayName>Run Conflict</DisplayName>
+    <Description>The run identifier is already associated with a different submission.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ArtifactTooLarge</Identifier>
+    <DisplayName>Artifact Too Large</DisplayName>
+    <Description>The artifact exceeds the configured transfer size limit.</Description>
+  </DefinedExecutionError>
+</Feature>

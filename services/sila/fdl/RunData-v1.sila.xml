@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>RunData</Identifier>
+  <DisplayName>Run Data</DisplayName>
+  <Description>
+    Typed results by stable RunId: measurements with units, execution identity, and
+    artifact metadata.
+
+    Unknown values are reported as not_reported, never filled in.
+  </Description>
+  <Command>
+    <Identifier>GetArtifactMetadata</Identifier>
+    <DisplayName>Get Artifact Metadata</DisplayName>
+    <Description>List artifact sizes, SHA-256 digests, and media types for a run.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The persistent CubOS run identifier.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9_.-]{0,127}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>Artifacts</Identifier>
+      <DisplayName>Artifacts</DisplayName>
+      <Description>Metadata for artifacts retrievable with RunResults.GetArtifact.</Description>
+      <DataType>
+        <List>
+          <DataType>
+            <Structure>
+              <Element>
+                <Identifier>Name</Identifier>
+                <DisplayName>Name</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>SizeBytes</Identifier>
+                <DisplayName>Size Bytes</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>Integer</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Sha256</Identifier>
+                <DisplayName>Sha 256</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>MediaType</Identifier>
+                <DisplayName>Media Type</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>ModifiedAt</Identifier>
+                <DisplayName>Modified At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Role</Identifier>
+                <DisplayName>Role</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+            </Structure>
+          </DataType>
+        </List>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>GetQuantityContract</Identifier>
+    <DisplayName>Get Quantity Contract</DisplayName>
+    <Description>Return the machine-readable quantity contract.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>ContractJson</Identifier>
+      <DisplayName>Contract Json</DisplayName>
+      <Description>
+        Schema cubos.sila.quantity-contract/v1 with UCUM units, representation, resolution,
+        ranges, and nullability.
+      </Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+  </Command>
+  <Command>
+    <Identifier>GetRunData</Identifier>
+    <DisplayName>Get Run Data</DisplayName>
+    <Description>
+      Return a run&apos;s outcome, measurements with units, execution-time identity,
+      failure, and artifacts.
+    </Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The persistent CubOS run identifier.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9_.-]{0,127}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>RunDataJson</Identifier>
+      <DisplayName>Run Data Json</DisplayName>
+      <Description>Schema cubos.sila.run-data/v1.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <DefinedExecutionError>
+    <Identifier>InvalidProtocol</Identifier>
+    <DisplayName>Invalid Protocol</DisplayName>
+    <Description>The named preset is unknown or its protocol bundle is invalid.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>CubBusy</Identifier>
+    <DisplayName>Cub Busy</DisplayName>
+    <Description>The CubOS runtime is already performing an incompatible operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendAuthenticationFailed</Identifier>
+    <DisplayName>Backend Authentication Failed</DisplayName>
+    <Description>The CubOS API rejected this service&apos;s credentials.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendUnavailable</Identifier>
+    <DisplayName>Backend Unavailable</DisplayName>
+    <Description>The CubOS API could not be reached or returned an invalid response.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownRun</Identifier>
+    <DisplayName>Unknown Run</DisplayName>
+    <Description>The run identifier is not present in CubOS persistence.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownArtifact</Identifier>
+    <DisplayName>Unknown Artifact</DisplayName>
+    <Description>The requested artifact does not belong to the run.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunConflict</Identifier>
+    <DisplayName>Run Conflict</DisplayName>
+    <Description>The run identifier is already associated with a different submission.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ArtifactTooLarge</Identifier>
+    <DisplayName>Artifact Too Large</DisplayName>
+    <Description>The artifact exceeds the configured transfer size limit.</Description>
+  </DefinedExecutionError>
+</Feature>
