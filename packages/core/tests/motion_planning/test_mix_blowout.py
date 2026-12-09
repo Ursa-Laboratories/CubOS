@@ -146,16 +146,122 @@ def test_routed_mix_preserves_xy_offsets_and_plans_required_reset(reset):
     prepare_planning_context(protocol, context)
     planned = context.planned_motion_steps[1]
     assert ("blowout_retract" in planned.data) is reset
+    if reset:
+        reset_plan = planned.data["blowout_retract"]
+        assert reset_plan.strategy == "stationary"
+        assert reset_plan.start == reset_plan.end
     protocol.execute(context)
     assert events[0] == ("blowout", {"x": 81.0, "y": 59.0, "z": 43.0})
     if reset:
-        assert events[1] == ("home", {"x": 81.0, "y": 59.0, "z": 80.0})
+        assert events[1] == ("home", {"x": 81.0, "y": 59.0, "z": 43.0})
     else:
         assert len(events) == 1
     assert controller.moves == [
         (s.end.x, s.end.y, s.end.z, None)
         for plan in context.motion_plans for s in plan.segments
     ]
+
+
+@pytest.mark.parametrize(
+    ("blowout_height", "action_z", "stationary"),
+    [(-3.0, 37.0, False), (0.0, 40.0, True), (3.0, 43.0, True)],
+)
+def test_routed_mix_reset_trace_depends_on_finish_height(
+    blowout_height, action_z, stationary,
+):
+    context, controller, pipette = _context()
+    pipette.requires_home_after_blowout = True
+    events = []
+    pipette.blowout = lambda speed: events.append(("blowout", controller.get_coordinates()))
+    pipette.home = lambda: events.append(("home", controller.get_coordinates()))
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("mix", {"position": "destination", "volume_ul": 50.0,
+                            "height": -10.0, "blowout_height": blowout_height}),
+    ])
+    prepare_planning_context(protocol, context)
+    reset_plan = context.planned_motion_steps[1].data["blowout_retract"]
+    if stationary:
+        assert reset_plan.strategy == "stationary"
+        assert reset_plan.start == reset_plan.end
+    else:
+        assert reset_plan.strategy != "stationary"
+        assert reset_plan.end.z == 80.0
+
+    protocol.execute(context)
+
+    assert events == [
+        ("blowout", {"x": 80.0, "y": 60.0, "z": action_z}),
+        ("home", {"x": 80.0, "y": 60.0, "z": action_z if stationary else 80.0}),
+    ]
+
+
+def test_routed_same_height_reset_preserves_next_step_start_pose():
+    context, controller, pipette = _context()
+    pipette.requires_home_after_blowout = True
+    events = []
+    pipette.blowout = lambda speed: events.append(("blowout", controller.get_coordinates()))
+    pipette.home = lambda: events.append(("home", controller.get_coordinates()))
+    pipette.aspirate = lambda volume, speed: events.append(
+        ("aspirate", controller.get_coordinates()),
+    )
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("mix", {"position": "destination", "volume_ul": 50.0,
+                            "height": -10.0, "blowout_height": 3.0}),
+        CommandCall("aspirate", {"position": "source", "volume_ul": 50.0}),
+    ])
+    prepare_planning_context(protocol, context)
+    reset_plan = context.planned_motion_steps[1].data["blowout_retract"]
+    assert (reset_plan.start.x, reset_plan.start.y, reset_plan.start.z) == (80.0, 60.0, 43.0)
+    assert reset_plan.start == reset_plan.end
+
+    protocol.execute(context)
+
+    home_index = next(i for i, event in enumerate(events) if event[0] == "home")
+    assert events[home_index - 1] == (
+        "blowout", {"x": 80.0, "y": 60.0, "z": 43.0},
+    )
+    assert events[home_index] == (
+        "home", {"x": 80.0, "y": 60.0, "z": 43.0},
+    )
+    assert events[-1] == (
+        "aspirate", {"x": 60.0, "y": 60.0, "z": 40.0},
+    )
+
+
+def test_routed_stationary_reset_rejects_pose_drift_before_home():
+    context, controller, pipette = _context()
+    pipette.requires_home_after_blowout = True
+    pipette.blowout = lambda speed: controller.coords.__setitem__("z", 44.0)
+    pipette.home = Mock(side_effect=AssertionError("home must not run"))
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("mix", {"position": "destination", "volume_ul": 50.0,
+                            "height": -10.0, "blowout_height": 3.0}),
+    ])
+
+    with pytest.raises(ProtocolExecutionError, match="Stationary pipette plan"):
+        protocol.execute(context)
+
+    pipette.home.assert_not_called()
+
+
+def test_routed_stationary_reset_rejects_tool_state_drift_before_home():
+    context, controller, pipette = _context()
+    pipette.requires_home_after_blowout = True
+    pipette.blowout = lambda speed: setattr(pipette, "attached_tip_extension", 0.0)
+    pipette.home = Mock(side_effect=AssertionError("home must not run"))
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("mix", {"position": "destination", "volume_ul": 50.0,
+                            "height": -10.0, "blowout_height": 3.0}),
+    ])
+
+    with pytest.raises(ProtocolExecutionError, match="Cached motion-plan tool state"):
+        protocol.execute(context)
+
+    pipette.home.assert_not_called()
 
 
 def test_routed_mix_rejects_changed_reset_requirement_before_motion():

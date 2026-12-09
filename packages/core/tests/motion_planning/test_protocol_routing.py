@@ -954,6 +954,35 @@ def test_routed_liquid_commands_preserve_offsets_and_execute_only_planned_segmen
     ]
 
 
+@pytest.mark.parametrize("command", ["blowout", "transfer"])
+@pytest.mark.parametrize(
+    ("planned_requires_home", "actual_requires_home"),
+    [(False, True), (True, False)],
+)
+def test_routed_blowout_capability_change_rejects_before_motion(
+    command, planned_requires_home, actual_requires_home,
+):
+    context, controller, pipette = _context()
+    pipette.set_attached_tip_extension(20.0)
+    pipette.requires_home_after_blowout = planned_requires_home
+    args = (
+        {"position": "destination", "height": -5.0}
+        if command == "blowout" else {
+            "source": "source", "destination": "destination", "volume_ul": 50.0,
+            "destination_height": -5.0,
+        }
+    )
+    protocol = compile_protocol([CommandCall(command, args)])
+    prepare_planning_context(protocol, context)
+    pipette.requires_home_after_blowout = actual_requires_home
+
+    with pytest.raises(ProtocolExecutionError, match="requirements changed"):
+        protocol.execute(context)
+
+    assert controller.moves == []
+    assert pipette.actions == []
+
+
 @pytest.mark.parametrize("command", ["move", "aspirate", "transfer"])
 def test_offset_collision_fails_whole_protocol_before_pickup(command):
     context, controller, pipette = _context()
@@ -1011,7 +1040,7 @@ def test_routed_picus_blowout_withdrawal_is_planned_and_precedes_home(command, f
                 "position": "destination", "height": -5, "x_offset_mm": 2, "y_offset_mm": -3,
             }
     if command == "mix":
-        args.update(volume_ul=50, cycles=1, blowout_height=3)
+        args.update(volume_ul=50, cycles=1, blowout_height=-3)
     protocol = compile_protocol([
         CommandCall("pick_up_tip", {"position": "tips.A1"}),
         CommandCall(command, args),
@@ -1037,8 +1066,8 @@ def test_routed_picus_blowout_withdrawal_is_planned_and_precedes_home(command, f
 def test_routed_picus_invalid_withdrawal_fails_before_pickup():
     context, controller, pipette = _context()
     pipette.requires_home_after_blowout = True
-    context.gantry.safe_z = 100.0
-    with pytest.raises(ProtocolExecutionError, match="preflight failed"):
+    context.gantry.safe_z = 40.0
+    with pytest.raises(ProtocolExecutionError, match="preflight failed|requires safe_z"):
         compile_protocol([
             CommandCall("pick_up_tip", {"position": "tips.A1"}),
             CommandCall("blowout", {"position": "destination"}),
@@ -1152,7 +1181,7 @@ def test_routed_multi_dispense_executes_exact_plans_and_one_aspiration(multi_rig
     index = next(i for i, e in enumerate(events) if e[0] == "blowout")
     assert events[index - 1] == ("dispense", (60.0, 50.0), 0)
     if pipette.requires_home_after_blowout:
-        assert events[index + 1:index + 3] == [("move", (100.0, 60.0, 80.0)), ("home", (), 0)]
+        assert events[index + 1] == ("home", (), 0)
     assert pipette.loaded_volume_ul == 0
     assert pipette.attached_tip_extension == 0
 

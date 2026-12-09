@@ -92,7 +92,7 @@ class PipetteInstrument(BaseInstrument):
 
     @property
     def requires_home_after_blowout(self) -> bool:
-        """Whether protocols must retract clear of liquid before homing."""
+        """Whether protocols must return the piston home after blowout."""
         return False
 
     def mix(

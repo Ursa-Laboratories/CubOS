@@ -391,8 +391,8 @@ class SartoriusPicus2Pipette(PipetteInstrument):
 
         Keeping the piston at blow-out prevents the return-to-home stroke
         from aspirating liquid while the tip is still immersed. Protocol
-        commands retract to safe_z before homing; direct driver callers must
-        provide their own clearance and home sequence.
+        commands home in place at or above the labware reference and retract
+        first below it; direct callers must provide clearance and homing.
         """
         if self._offline:
             self._loaded_volume_ul = 0.0

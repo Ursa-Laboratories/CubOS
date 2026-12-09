@@ -1962,7 +1962,7 @@ def _validate_pipette_blowout_retracts(
             continue
         safe_z = gantry.resolved_safe_z
         action = (coord.x + dx, coord.y + dy, coord.z + height)
-        retract = (action[0], action[1], safe_z)
+        retract = action if height >= 0 else (action[0], action[1], safe_z)
         if safe_z <= max(coord.z, action[2]):
             violations.append(_violation(
                 step_index, command_name,

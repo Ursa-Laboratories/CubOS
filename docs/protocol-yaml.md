@@ -370,19 +370,24 @@ fluid inventory and are rejected in routed runs when durable fluid tracking is a
 
 #### `blowout`
 
-Move to a position and blow out. By default, Sartorius Picus protocols then
-lift the tip vertically to `safe_z` before returning the piston home. This
-also applies to the final blowout in each `transfer` and `serial_transfer`
-destination, and at the last `multi_dispense` destination. `safe_z` must be above
-both the calibrated labware surface and the blowout height. A failed lift stops the command without homing; tracked
-transfer failures require reconciliation. Other pipette drivers retain their
-existing behavior. Setting `blowout_go_home: true` explicitly keeps the Picus
-return stroke at the blowout position, which can draw liquid into a submerged tip.
+Move to a position and blow out. With the default Sartorius Picus configuration,
+blowouts at or above the calibrated labware reference (`height >= 0`) return
+the piston home at the same Z, without an additional gantry lift. Choose a
+blowout height clear of the actual liquid. Below-reference blowouts still lift
+vertically to `safe_z` before the return stroke to avoid aspirating liquid.
+This also applies to final blowouts in `mix`, `transfer`, `serial_transfer`,
+and `multi_dispense`. The existing requirement that `safe_z` be above both the
+labware reference and action height remains. A failed lift stops without
+homing; tracked failures require reconciliation. Other pipette drivers retain
+their existing behavior. Setting `blowout_go_home: true` explicitly keeps the
+Picus return stroke at every blowout position, including submerged ones.
 
-For routed runs, the Picus withdrawal is checked during whole-protocol
-preflight and executed as an exact planned segment before piston homing.
-The following step starts from that withdrawn pose. Routed `transfer`, `mix`,
-and `drop_tip` also apply their XY offsets before collision checks. Routed
+For routed runs, the reset pose is checked during whole-protocol preflight.
+An in-place reset has no motion segments and verifies the actual carriage pose
+and tool state before piston homing. A below-reference reset executes its
+planned withdrawal first. The following step starts from the reset pose.
+Routed `transfer`, `mix`, and `drop_tip` also apply their XY offsets before
+collision checks. Routed
 `pick_up_tip` requires zero XY offsets to match the registered slot and its
 vertical access corridor.
 
@@ -420,10 +425,11 @@ over the same well and blows out once before the command completes.
   depth. The finish is included in bounds and collision checks.
 
 With fluid tracking, the mix is applied only after the finishing move and
-blowout succeed, including any required retraction and piston reset. Picus
-retracts vertically at the same XY offsets to `safe_z` before homing; the
-retraction is part of collision preflight. A failure leaves the operation
-requiring reconciliation.
+blowout succeed, including any required retraction and piston reset. With the
+default `blowout_height: 0`, Picus blows out and homes at that same Z. Positive
+finishing heights behave the same way; negative finishing heights retain the
+vertical withdrawal to `safe_z`. The finish and reset are part of collision
+preflight. A failure leaves the operation requiring reconciliation.
 The finishing height is part of the operation identity: an older applied mix
 without that parameter cannot be replayed as if it had performed the new
 finish. Review existing operation records before resuming across this change.
@@ -503,9 +509,10 @@ list order, and dispense one portion at each. Blow out only after the last
 portion, at the last destination. `transfer` and `serial_transfer` retain their
 existing behavior; use this command to share a single aspiration.
 
-With the default Picus configuration, the final blowout is followed by a vertical
-retraction to `safe_z`, then piston homing. Clearance at the last destination is
-checked before aspiration. A retraction or homing failure stops without retry.
+With the default Picus configuration, the final blowout returns the piston
+home at the same Z when `destination_height >= 0`; negative heights retain
+retraction to `safe_z` first. Clearance at the last destination is checked
+before aspiration. A retraction or homing failure stops without retry.
 
 - `source` *(str, required)* — source deck target.
 - `destinations` *(list of str, required)* — nonempty ordered deck targets.

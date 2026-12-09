@@ -140,7 +140,7 @@ def _blowout_retract_z(
             f"blowout at {position!r} requires safe_z above both the labware "
             "surface and action height before returning the piston home."
         )
-    return float(safe_z)
+    return float(surface_z + height if height >= 0 else safe_z)
 
 
 def _blowout_and_retract(
@@ -155,7 +155,7 @@ def _blowout_and_retract(
     if retract_z is not None:
         if planned_retract is not None:
             context.routing_session.execute(planned_retract)
-        else:
+        elif not math.isclose(tip_position[2], retract_z, rel_tol=0.0, abs_tol=1e-9):
             x, y, _ = tip_position
             context.gantry.move("pipette", (x, y, retract_z))
         pipette.home()
@@ -445,7 +445,7 @@ def blowout(
     x_offset_mm: float = 0.0,
     y_offset_mm: float = 0.0,
 ) -> None:
-    """Blow out at *position*, retracting before any required piston reset."""
+    """Blow out and reset, retracting first when below the labware reference."""
     try:
         validate_pipette_travel_clearance(travel_clearance)
     except ValueError as exc:
@@ -458,15 +458,17 @@ def blowout(
         )
     pipette = _get_pipette(context)
     retract_z = _blowout_retract_z(context, pipette, position, height)
-    tip_position = _engage_standalone(
-        context, position, command="blowout", height=height,
-        x_offset_mm=x_offset_mm, y_offset_mm=y_offset_mm,
-    )
     planned_retract = None
     if getattr(context.deck, "planning_enabled", False) is True:
         from ..routing import prepared_step
 
         planned_retract = prepared_step(context, "blowout").data.get("blowout_retract")
+        if (retract_z is not None) != (planned_retract is not None):
+            raise ProtocolExecutionError("blowout requirements changed since preflight.")
+    tip_position = _engage_standalone(
+        context, position, command="blowout", height=height,
+        x_offset_mm=x_offset_mm, y_offset_mm=y_offset_mm,
+    )
     _blowout_and_retract(
         context, pipette, tip_position, speed, retract_z, planned_retract,
     )
@@ -764,8 +766,9 @@ def transfer(
     right after the *final* stroke's dispense -- clearing any fluid left in
     the tip after the transfer is otherwise complete, rather than after
     every stroke of a multi-stroke transfer. It does not change the
-    tracked dispense volume. Instruments requiring a piston reset retract
-    to ``safe_z`` first, then home. Blow-out, retract, and home failures
+    tracked dispense volume. Instruments requiring a piston reset home in
+    place at or above the labware reference; below it they retract to
+    ``safe_z`` first. Blow-out, retract, and home failures
     require reconciliation before the final stroke can be considered complete.
     """
     try:
@@ -896,6 +899,8 @@ def transfer(
         from ..routing import prepared_step
 
         planned = prepared_step(context, "transfer")
+        if (retract_z is not None) != (planned.data.get("blowout_retract") is not None):
+            raise ProtocolExecutionError("transfer blowout requirements changed since preflight.")
 
     stroke_count = len(stroke_volumes)
     multi_stroke = stroke_count > 1

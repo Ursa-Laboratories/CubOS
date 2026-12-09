@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from cubos.gantry.instrument_mount import InstrumentedGantry
+from cubos.gantry.machine_geometry import FixedStructureBox
 from cubos.deck.deck import Deck
 from cubos.deck.labware.labware import Coordinate3D
 from cubos.deck.labware.vial import Vial
@@ -16,6 +17,8 @@ from cubos.deck.labware.well_plate import WellPlate
 from cubos.deck.loader import load_deck_from_yaml
 from cubos.gantry.gantry_config import GantryConfig, GantryType, WorkingVolume
 from cubos.protocol_engine.protocol import Protocol, ProtocolStep
+from cubos.instruments.pipette.vendors.sartorius import SartoriusPicus2Pipette
+import cubos.validation.protocol_semantics as protocol_semantics
 from cubos.validation.protocol_semantics import validate_protocol_semantics
 
 FIXTURES = Path(__file__).resolve().parents[1] / "fixtures"
@@ -90,6 +93,63 @@ def _board_and_deck(instrument=None):
     )
     deck = Deck({"plate": _plate()})
     return instrumented_gantry, deck
+
+
+def _pipette_board_and_deck():
+    pipette = SartoriusPicus2Pipette(name="pipette", offline=True)
+    instrumented_gantry = InstrumentedGantry(
+        controller=MagicMock(), instruments={"pipette": pipette},
+    )
+    return instrumented_gantry, Deck({"plate": _plate()}), pipette
+
+
+@pytest.mark.parametrize("height", [-3.0, 0.0, 3.0])
+def test_blowout_semantics_tracks_post_reset_pose_for_following_move(
+    height, monkeypatch,
+):
+    instrumented_gantry, deck, _ = _pipette_board_and_deck()
+    gantry = _gantry_config(safe_z=70.0)
+    protocol = Protocol([
+        ProtocolStep(
+            index=0,
+            command_name="blowout",
+            handler=lambda *a, **k: None,
+            args={"position": "plate.A1", "height": height},
+        ),
+        ProtocolStep(
+            index=1,
+            command_name="move",
+            handler=lambda *a, **k: None,
+            args={
+                "instrument": "pipette",
+                "position": [100.0, 0.0, 40.0],
+                "travel_z": 90.0,
+            },
+        ),
+    ])
+    monkeypatch.setattr(
+        protocol_semantics,
+        "fixed_structures_for_gantry",
+        lambda _: (FixedStructureBox(
+            name="test mid-Z obstruction",
+            x_min=-1.0, x_max=1.0, y_min=-1.0, y_max=1.0,
+            z_min=20.0, z_max=30.0,
+        ),),
+    )
+
+    violations = validate_protocol_semantics(protocol, instrumented_gantry, deck, gantry)
+    retract_violations = [
+        v for v in violations if v.step_index == 0 and "blowout retract" in v.message
+    ]
+    following_move_violations = [
+        v for v in violations if v.step_index == 1 and "travel segment" in v.message
+    ]
+    if height < 0:
+        assert retract_violations
+        assert not following_move_violations
+    else:
+        assert not retract_violations
+        assert following_move_violations
 
 
 def _scan_args(
