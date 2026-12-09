@@ -676,6 +676,32 @@ class TestCNCDriverLogic(unittest.TestCase):
     @patch('cubos.gantry.gantry_driver.driver.serial.Serial')
     @patch('cubos.gantry.gantry_driver.driver.set_up_mill_logger')
     @patch('cubos.gantry.gantry_driver.driver.set_up_command_logger')
+    def test_move_to_xy_feed_rate_only_applies_to_direct_xy_segments(
+        self, mock_cmd_logger, mock_mill_logger, mock_serial,
+    ):
+        mill = Mill()
+        mill.current_coordinates = MagicMock(
+            return_value=Coordinates(-100.0, -50.0, -78.0),
+        )
+        sent = []
+        mill.execute_command = lambda cmd: sent.append(cmd) or "ok"
+
+        mill.move_to(
+            x_coordinate=-110.0,
+            y_coordinate=-60.0,
+            z_coordinate=-90.0,
+            xy_feed_rate="1200.0",
+        )
+
+        self.assertEqual(sent, [
+            "G01 X-110.0 F1200.0",
+            "G01 Y-60.0 F1200.0",
+            "G01 Z-90.0 F3000",
+        ])
+
+    @patch('cubos.gantry.gantry_driver.driver.serial.Serial')
+    @patch('cubos.gantry.gantry_driver.driver.set_up_mill_logger')
+    @patch('cubos.gantry.gantry_driver.driver.set_up_command_logger')
     def test_move_to_with_travel_z_emits_ordered_commands(
         self, mock_cmd_logger, mock_mill_logger, mock_serial,
     ):
@@ -702,6 +728,53 @@ class TestCNCDriverLogic(unittest.TestCase):
             "G01 Y-60.0 F3000",
             "G01 Z-90.0 F3000",
         ])
+
+    @patch('cubos.gantry.gantry_driver.driver.serial.Serial')
+    @patch('cubos.gantry.gantry_driver.driver.set_up_mill_logger')
+    @patch('cubos.gantry.gantry_driver.driver.set_up_command_logger')
+    def test_move_to_xy_feed_rate_with_travel_z_preserves_z_feed_rate(
+        self, mock_cmd_logger, mock_mill_logger, mock_serial,
+    ):
+        mill = Mill()
+        mill.current_coordinates = MagicMock(
+            return_value=Coordinates(-100.0, -50.0, -78.0),
+        )
+        sent = []
+        mill.execute_command = lambda cmd: sent.append(cmd) or "ok"
+
+        mill.move_to(
+            x_coordinate=-110.0,
+            y_coordinate=-60.0,
+            z_coordinate=-90.0,
+            travel_z=-85.0,
+            xy_feed_rate=1200,
+        )
+
+        self.assertEqual(sent, [
+            "G01 Z-85.0 F3000",
+            "G01 X-110.0 F1200.0",
+            "G01 Y-60.0 F1200.0",
+            "G01 Z-90.0 F3000",
+        ])
+
+    @patch('cubos.gantry.gantry_driver.driver.serial.Serial')
+    @patch('cubos.gantry.gantry_driver.driver.set_up_mill_logger')
+    @patch('cubos.gantry.gantry_driver.driver.set_up_command_logger')
+    def test_move_to_rejects_non_positive_or_non_finite_xy_feed_rate(
+        self, mock_cmd_logger, mock_mill_logger, mock_serial,
+    ):
+        mill = Mill()
+        mill.current_coordinates = MagicMock(
+            return_value=Coordinates(-100.0, -50.0, -78.0),
+        )
+        mill.execute_command = MagicMock()
+
+        for feed_rate in (0, -1, math.nan, math.inf, "not-a-number"):
+            with self.subTest(feed_rate=feed_rate):
+                with self.assertRaisesRegex(ValueError, "finite and positive"):
+                    mill.move_to(x_coordinate=-110.0, xy_feed_rate=feed_rate)
+
+        mill.execute_command.assert_not_called()
 
     @patch('cubos.gantry.gantry_driver.driver.serial.Serial')
     @patch('cubos.gantry.gantry_driver.driver.set_up_mill_logger')

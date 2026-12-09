@@ -49,8 +49,8 @@ describe('3D instrument configuration', () => {
     await screen.findByRole('button', { name: 'Fit' });
     expect(screen.queryByRole('button', { name: 'Tools' })).toBeNull();
     expect(mountPolarStudio.mock.lastCall?.[3]).toEqual({ showReferenceTool: false });
+    await waitFor(() => expect(stage.move).toHaveBeenLastCalledWith(null));
     expect(createInstrumentHead).not.toHaveBeenCalled();
-    expect(stage.move).toHaveBeenLastCalledWith(null);
 
     const instruments = { reagent: pipette, sample: pipette, probe };
     rerender(<PolarDeckScene {...props} instruments={instruments} gantryPosition={{ x: 90, y: 40, z: 30 }} />);
@@ -124,8 +124,7 @@ describe('3D instrument configuration', () => {
     createInstrumentHead.mockReset().mockReturnValueOnce(new Promise<Group>(resolve => { finishLoad = resolve; }));
     const props = { deck: null, gantryPosition: null, onShow2D: vi.fn() };
     const { rerender } = render(<PolarDeckScene {...props} instruments={{ probe }} />);
-    await screen.findByRole('button', { name: 'Fit' });
-    expect(createInstrumentHead).toHaveBeenCalledWith(probe, 'probe');
+    await waitFor(() => expect(createInstrumentHead).toHaveBeenCalledWith(probe, 'probe'));
     await act(async () => {
       rerender(<PolarDeckScene {...props} instruments={null} />);
     });

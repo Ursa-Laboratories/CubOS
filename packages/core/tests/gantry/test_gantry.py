@@ -49,12 +49,13 @@ class TestGantry(unittest.TestCase):
     def test_move_delegates_to_mill_move_to(self, mock_mill_cls):
         mock_mill = mock_mill_cls.return_value
         gantry = Gantry(config=self.config)
-        gantry.move_to(10, 20, 30)
+        gantry.move_to(10, 20, 30, xy_feed_rate=2000)
         mock_mill.move_to.assert_called_with(
             x_coordinate=10.0,
             y_coordinate=20.0,
             z_coordinate=30.0,
             travel_z=None,
+            xy_feed_rate=2000,
         )
 
     @patch("cubos.gantry.gantry.Mill")
@@ -67,6 +68,7 @@ class TestGantry(unittest.TestCase):
             y_coordinate=20.0,
             z_coordinate=30.0,
             travel_z=50.0,
+            xy_feed_rate=None,
         )
 
     @patch("cubos.gantry.gantry.Mill")
