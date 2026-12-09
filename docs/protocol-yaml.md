@@ -582,7 +582,7 @@ recovery. Automated tests use simulated pipettes and mocked motion only.
 
 #### `drop_tip`
 
-Move to a position and drop the tip.
+On a routed deck, if the attached pipette is already aligned over the same fixture at the drop position, it goes directly to the ejection height. If it is already at the ejection height, it verifies the carriage pose and attached tip, ejects in place, then lifts the bare pipette. A different fixture or XY position uses the normal clearance approach.
 
 - `position` *(str, required)* — deck target where the tip is dropped.
 - `speed` *(float, default `50.0`)* — approach/drop speed.

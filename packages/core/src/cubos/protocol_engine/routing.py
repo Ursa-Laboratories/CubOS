@@ -747,16 +747,20 @@ class RoutingSession:
         )
         end = _carriage_for(self.context, instrument, action, tool_state)
         target = self.context.deck.resolve_labware_target(position)
-        if (
+        same_xy = current.x == end.x and current.y == end.y
+        local_plate_travel = (
             travel_clearance is not None
-            and instrument == previous_instrument == tool_state.instrument == "pipette"
-            and tool_state.attached_tip_extension_mm > 0
-            and previous_target == fixture_key
             and isinstance(target.labware, WellPlate)
             and target.location_id is not None
+        )
+        if (
+            instrument == previous_instrument == tool_state.instrument == "pipette"
+            and tool_state.attached_tip_extension_mm > 0
+            and previous_target == fixture_key
+            and (local_plate_travel or (command == "drop_tip" and same_xy))
         ):
             try:
-                if current.x == end.x and current.y == end.y:
+                if same_xy:
                     direct = self._plan(
                         current, end, instrument, tool_state, (fixture_key,),
                         command, operation,

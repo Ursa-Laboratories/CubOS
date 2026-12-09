@@ -1164,6 +1164,63 @@ def _multi_protocol(**overrides):
     ])
 
 
+def test_transfer_then_eject_at_waste_without_reapproaching(multi_rig):
+    context, _, pipette, events = multi_rig
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("transfer", {"source": "source", "destination": "waste", "volume_ul": 40}),
+        CommandCall("drop_tip", {"position": "waste"}),
+    ])
+    protocol.execute(context)
+
+    ingress, departure = context.planned_motion_steps[2].plans
+    assert ingress.segments == ()
+    sequence = [event[0] for event in events]
+    reset = ["home"] if pipette.requires_home_after_blowout else []
+    assert sequence[sequence.index("dispense"):] == ["dispense", "blowout", *reset, "drop_tip", "move"]
+    assert departure.start == ingress.end
+    assert departure.end.z == context.gantry_config.working_volume.z_max
+    assert all(segment.tool_state.attached_tip_extension_mm == 0 for segment in departure.segments)
+
+
+@pytest.mark.parametrize("drop_x, expected_z", [(0, [40]), (1, [80, 80, 40])])
+def test_drop_approach_from_depth_or_changed_offset(drop_x, expected_z):
+    context, _, _ = _context()
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("aspirate", {"position": "source", "volume_ul": 10}),
+        CommandCall("dispense", {"position": "waste", "volume_ul": 10, "height": -2}),
+        CommandCall("drop_tip", {"position": "waste", "x_offset_mm": drop_x}),
+    ])
+    prepare_planning_context(protocol, context)
+    ingress = context.planned_motion_steps[3].plans[0]
+    assert [segment.end.z for segment in ingress.segments] == expected_z
+
+
+@pytest.mark.parametrize("drift", ["pose", "tip"])
+def test_stationary_drop_rechecks_controller_and_tip_before_ejection(drift):
+    from cubos.protocol_engine.commands.pipette import drop_tip
+
+    context, controller, pipette = _context()
+    protocol = compile_protocol([
+        CommandCall("pick_up_tip", {"position": "tips.A1"}),
+        CommandCall("transfer", {"source": "source", "destination": "waste", "volume_ul": 40}),
+        CommandCall("drop_tip", {"position": "waste"}),
+    ])
+    prepare_planning_context(protocol, context)
+    ingress = context.planned_motion_steps[2].plans[0]
+    assert not ingress.segments
+    context.active_step_index = 2
+    controller.coords = ingress.start.to_dict()
+    if drift == "pose":
+        pipette.set_attached_tip_extension(20)
+        controller.coords["z"] += 0.1
+    with pytest.raises(ProtocolExecutionError, match="pose|tool state"):
+        drop_tip(context, "waste")
+    assert not pipette.actions
+    assert not controller.moves
+
+
 def test_routed_multi_dispense_executes_exact_plans_and_one_aspiration(multi_rig):
     context, controller, pipette, events = multi_rig
     protocol = _multi_protocol(source_height=-2, destination_height=3)
