@@ -1,4 +1,4 @@
-"""Validation follows the Picus retract-before-home protocol lifecycle."""
+"""Validation follows the Picus blowout and piston-reset lifecycle."""
 
 from types import SimpleNamespace
 
@@ -65,7 +65,7 @@ def _validate(command, args, poses, **setup_options):
         ("blowout", {"position": "destination", "height": -5.0,
                      "x_offset_mm": 3.0, "y_offset_mm": -4.0}, (43, 46, 70)),
         ("mix", {"position": "destination", "blowout_height": 3.0,
-                 "x_offset_mm": 3.0, "y_offset_mm": -4.0}, (43, 46, 70)),
+                 "x_offset_mm": 3.0, "y_offset_mm": -4.0}, (43, 46, 23)),
         ("transfer", {"destination": "destination", "destination_height": -5.0,
                       "destination_x_offset_mm": 3.0,
                       "destination_y_offset_mm": -4.0}, (43, 46, 70)),
@@ -73,14 +73,14 @@ def _validate(command, args, poses, **setup_options):
                             "destination_height": -5.0}, (60, 80, 70)),
         ("serial_transfer", {"plate": "plate", "axis": "A",
                              "destination_x_offset_mm": 3.0,
-                             "destination_y_offset_mm": -4.0}, (93, 56, 70)),
-        ("rinse_well", {"well": "destination", "waste": "waste"}, (60, 80, 70)),
-        ("flush_pipette", {"source": "source", "waste": "waste"}, (60, 80, 70)),
-        ("purge_pipette", {"source": "source", "waste": "waste"}, (60, 80, 70)),
-        ("clear_well", {"well": "destination", "waste": "waste"}, (60, 80, 70)),
+                             "destination_y_offset_mm": -4.0}, (93, 56, 20)),
+        ("rinse_well", {"well": "destination", "waste": "waste"}, (60, 80, 20)),
+        ("flush_pipette", {"source": "source", "waste": "waste"}, (60, 80, 20)),
+        ("purge_pipette", {"source": "source", "waste": "waste"}, (60, 80, 20)),
+        ("clear_well", {"well": "destination", "waste": "waste"}, (60, 80, 20)),
     ],
 )
-def test_final_pose_matches_successful_retract(command, args, expected):
+def test_final_pose_matches_successful_reset(command, args, expected):
     poses = {"pipette": (1, 2, 3)}
     assert _validate(command, args, poses) == []
     assert poses["pipette"] == expected
@@ -132,13 +132,13 @@ def test_existing_vendor_behavior_does_not_add_retracts(vendor):
     "command,args,expected",
     [
         ("transfer", {"destination": "destination", "destination_height": None,
-                      "liquid_class": None}, (40, 50, 70)),
-        ("flush_pipette", {"waste": "waste", "waste_height": None}, (60, 80, 70)),
+                      "liquid_class": None}, (40, 50, 20)),
+        ("flush_pipette", {"waste": "waste", "waste_height": None}, (60, 80, 20)),
         ("rinse_well", {"well": "destination", "well_height": None,
-                        "waste": "waste", "waste_height": None}, (60, 80, 70)),
+                        "waste": "waste", "waste_height": None}, (60, 80, 20)),
     ],
 )
-def test_optional_null_heights_still_validate_and_track_retraction(command, args, expected):
+def test_optional_null_heights_still_validate_and_track_reset(command, args, expected):
     poses = {"pipette": (1, 2, 3)}
     assert _validate(command, args, poses) == []
     assert poses["pipette"] == expected
