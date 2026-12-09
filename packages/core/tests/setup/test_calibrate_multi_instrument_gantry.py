@@ -1047,6 +1047,37 @@ def test_multi_instrument_calibration_prompts_for_missing_block_height_and_write
     assert written["cnc"]["calibration_block_height_mm"] == 18.75
 
 
+def test_multi_instrument_calibration_accepts_block_flush_with_deck(tmp_path):
+    path = _write_multi_gantry(tmp_path / "gantry.yaml")
+    out_path = tmp_path / "calibrated.yaml"
+    messages: list[str] = []
+    responses = iter(["-1", "0"])
+
+    result = run_multi_instrument_calibration(
+        path,
+        reference_instrument="left_probe",
+        lowest_instrument="left_probe",
+        instruments_to_calibrate=("left_probe",),
+        skip_soft_limit_config=True,
+        output_gantry_path=out_path,
+        write_gantry_yaml=True,
+        output=messages.append,
+        input_reader=lambda _prompt: next(responses),
+        gantry_factory=_FakeGantry,
+        key_reader=_key_reader([("\r", 1), ("Z", 1), ("\r", 1), ("\r", 1)]),
+        stdin_flusher=lambda: None,
+    )
+
+    assert isinstance(result, MultiInstrumentCalibrationResult)
+    assert "Enter 0 if the block is flush with the deck." in messages
+    assert "Calibration block height must be >= 0 mm." in messages
+    assert result.z_origin_verification == (199.0, 149.5, 0.0)
+    assert ("set_work_coordinates", None, None, 0.0) in _FakeGantry.instance.calls
+    written = yaml.safe_load(out_path.read_text(encoding="utf-8"))
+    assert written["cnc"]["calibration_block_height_mm"] == 0.0
+    assert written["working_volume"]["z_min"] == 0.0
+
+
 def test_multi_instrument_calibration_uses_multi_specific_block_prompt(tmp_path):
     path = _write_multi_gantry(tmp_path / "gantry.yaml")
     messages: list[str] = []

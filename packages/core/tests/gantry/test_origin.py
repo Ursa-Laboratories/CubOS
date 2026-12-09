@@ -8,6 +8,7 @@ from cubos.gantry.gantry_config import GantryConfig, GantryType, OriginPolicy, W
 from cubos.gantry.origin import (
     DeckOriginCalibrationPlan,
     build_deck_origin_calibration_plan,
+    calculate_deck_origin_z_calibration,
     format_gcode_number,
     format_set_work_position_command,
     validate_deck_origin_minima,
@@ -248,3 +249,31 @@ class TestBuildDeckOriginCalibrationPlan:
         assert max_corner in commands
         idx_enable = commands.index("$20=1")
         assert commands.index(max_corner) > idx_enable
+
+
+class TestCalculateDeckOriginZCalibration:
+
+    def test_reference_flush_with_deck_makes_touch_point_z_min(self):
+        result = calculate_deck_origin_z_calibration(
+            home_z=110.0,
+            block_touch_z=60.0,
+            block_height=0.0,
+            total_z_range=110.0,
+        )
+
+        assert result.block_height == 0.0
+        assert result.home_to_block_travel == 50.0
+        assert result.remaining_below_block == 60.0
+        assert result.can_reach_deck_bottom is True
+        assert result.z_min == 0.0
+        assert result.z_max == 50.0
+        assert result.max_travel_z == 50.0
+
+    def test_rejects_negative_block_height(self):
+        with pytest.raises(ValueError, match="block_height must be >= 0"):
+            calculate_deck_origin_z_calibration(
+                home_z=110.0,
+                block_touch_z=60.0,
+                block_height=-1.0,
+                total_z_range=110.0,
+            )

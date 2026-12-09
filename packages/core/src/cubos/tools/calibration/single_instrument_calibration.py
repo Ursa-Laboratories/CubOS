@@ -156,8 +156,8 @@ def _calibration_block_height_mm(
             raise ValueError(
                 "cnc.calibration_block_height_mm must be numeric."
             ) from exc
-    if value <= 0:
-        raise ValueError("cnc.calibration_block_height_mm must be > 0.")
+    if value < 0:
+        raise ValueError("cnc.calibration_block_height_mm must be >= 0.")
     if max_height_mm is not None and value > max_height_mm:
         raise ValueError(
             "cnc.calibration_block_height_mm must be <= "
@@ -182,8 +182,8 @@ def _calculate_block_z_calibration(
     ):
         if not isinstance(value, (int, float)):
             raise RuntimeError(f"{label} must be numeric.")
-    if block_height_mm <= 0:
-        raise ValueError("block height must be > 0 in block mode.")
+    if block_height_mm < 0:
+        raise ValueError("block height must be >= 0 in block mode.")
     if factory_z_travel_mm <= 0:
         raise ValueError("factory_z_travel_mm must be > 0.")
 
@@ -665,6 +665,7 @@ def _prompt_block_height(
     output("")
     output("Z reference: touch the top of a surface with a known height above the deck —")
     output("the calibration block, or a deck feature such as the top of a well plate.")
+    output("Enter 0 if the reference surface is flush with the deck.")
     while True:
         raw = input_reader("Reference height above the deck in mm: ").strip()
         try:
@@ -672,8 +673,8 @@ def _prompt_block_height(
         except ValueError:
             output("Enter a numeric reference height in millimeters.")
             continue
-        if value <= 0:
-            output("Reference height must be > 0 mm.")
+        if value < 0:
+            output("Reference height must be >= 0 mm.")
             continue
         if max_height_mm is not None and value > max_height_mm:
             output(

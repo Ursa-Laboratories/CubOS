@@ -577,6 +577,17 @@ class TestGantryFinalizeDeckOriginCalibration(unittest.TestCase):
                 "z_max": 135.0,
                 "max_travel_z": 120.0,
             },
+            {
+                "name": "reference flush with deck",
+                "home_z": 110.0,
+                "block_touch_z": 60.0,
+                "block_height": 0.0,
+                "total_z_range": 110.0,
+                "homed_z": 50.0,
+                "z_min": 0.0,
+                "z_max": 50.0,
+                "max_travel_z": 60.0,
+            },
         ]
         for scenario in scenarios:
             with self.subTest(scenario["name"]):

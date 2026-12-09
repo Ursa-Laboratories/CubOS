@@ -97,3 +97,17 @@ def test_pending_frame_requires_a_matching_saved_profile_after_disconnect(setup_
     assert api_request(app, "PUT", "/api/v1/gantry/saved.yaml", json=finalized).status_code == 200
     assert api_request(app, "POST", "/api/v1/gantry/connect", json={"filename": "saved.yaml"}).status_code == 200
     assert not session.calibration_active
+
+
+def test_reference_flush_with_deck_finalizes_and_saves_zero_block_height(setup_runtime):
+    app, session, path, _ = setup_runtime
+    request = {**PARAMS, "block_height": 0, "origin_policy": "deck_origin"}
+    response = api_request(app, "POST", "/api/v1/gantry/calibration/finalize-origin", json=request)
+    assert response.status_code == 200
+    result = response.json()
+    assert result["z_calibration"]["block_height"] == 0
+    assert result["working_volume"] == {"x_min": 0, "x_max": 258, "y_min": 0, "y_max": 145, "z_min": 0, "z_max": 45}
+    saved = session.connected_gantry_config
+    assert saved["cnc"]["calibration_block_height_mm"] == 0
+    assert api_request(app, "PUT", "/api/v1/gantry/gantry.yaml", json=saved).status_code == 200
+    assert read_yaml(path)["cnc"]["calibration_block_height_mm"] == 0

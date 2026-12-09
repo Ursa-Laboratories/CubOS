@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from cubos.gantry import load_gantry_from_yaml
 from cubos.gantry.errors import (
     CommandExecutionError,
     StatusReturnError,
@@ -484,6 +485,61 @@ def test_calibration_block_height_reprompts_for_out_of_range_value():
 
     assert value == 99.0
     assert any("factory Z travel" in message for message in messages)
+
+
+def test_calibration_block_height_accepts_zero_for_reference_flush_with_deck():
+    assert _calibration_block_height_mm({}, explicit_block_height_mm=0.0) == 0.0
+    assert (
+        _calibration_block_height_mm(
+            {"cnc": {"calibration_block_height_mm": 0}},
+            explicit_block_height_mm=None,
+        )
+        == 0.0
+    )
+
+
+def test_calibration_block_height_rejects_negative_value():
+    with pytest.raises(ValueError, match="calibration_block_height_mm must be >= 0"):
+        _calibration_block_height_mm(
+            {"cnc": {"calibration_block_height_mm": -1.0}},
+            explicit_block_height_mm=None,
+        )
+
+
+def test_run_calibration_block_mode_accepts_reference_flush_with_deck(tmp_path):
+    path = _write_gantry(tmp_path / "gantry.yaml")
+    output_path = tmp_path / "written_gantry.yaml"
+    messages: list[str] = []
+    responses = iter(["-1", "0"])
+
+    result = run_calibration(
+        path,
+        output=messages.append,
+        input_reader=lambda _prompt: next(responses),
+        gantry_factory=_FakeGantry,
+        key_reader=_key_reader(
+            [
+                ("Z", 50),
+                ("\r", 1),
+            ]
+        ),
+        stdin_flusher=lambda: None,
+        z_reference_mode="block",
+        skip_soft_limit_config=True,
+        write_gantry_yaml=True,
+        output_gantry_path=output_path,
+    )
+
+    assert isinstance(result, DeckOriginCalibrationResult)
+    assert "Enter 0 if the reference surface is flush with the deck." in messages
+    assert "Reference height must be >= 0 mm." in messages
+    assert result.block_height_mm == 0.0
+    assert result.z_reference_verification == (0.0, 0.0, 0.0)
+    assert result.z_min_mm == 0.0
+    assert result.home_to_block_travel_mm == 50.0
+    assert result.can_reach_deck_bottom is True
+    assert ("set_work_coordinates", None, None, 0.0) in _FakeGantry.instance.calls
+    assert load_gantry_from_yaml(output_path).calibration_block_height_mm == 0.0
 
 
 def test_updated_gantry_yaml_writes_block_height_and_requires_cnc_mapping():
@@ -1187,6 +1243,33 @@ def test_block_z_calculation_scenario_a_reaches_deck_bottom():
     assert result.can_reach_deck_bottom is True
     assert result.z_min_mm == 0.0
     assert result.expected_home_z_mm == 85.0
+
+
+def test_block_z_calculation_reference_flush_with_deck():
+    result = _calculate_block_z_calibration(
+        initial_home_z_mm=110.0,
+        block_touch_wpos_z_mm=60.0,
+        block_height_mm=0.0,
+        factory_z_travel_mm=110.0,
+        tolerance_mm=0.25,
+    )
+
+    assert result.home_to_block_travel_mm == 50.0
+    assert result.remaining_below_block_mm == 60.0
+    assert result.can_reach_deck_bottom is True
+    assert result.z_min_mm == 0.0
+    assert result.expected_home_z_mm == 50.0
+
+
+def test_block_z_calculation_rejects_negative_block_height():
+    with pytest.raises(ValueError, match="block height must be >= 0"):
+        _calculate_block_z_calibration(
+            initial_home_z_mm=110.0,
+            block_touch_wpos_z_mm=60.0,
+            block_height_mm=-1.0,
+            factory_z_travel_mm=110.0,
+            tolerance_mm=0.25,
+        )
 
 
 def test_block_z_calculation_scenario_b_cannot_reach_deck_bottom():

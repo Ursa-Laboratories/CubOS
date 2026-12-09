@@ -884,7 +884,7 @@ describe("CubOS editor interactions", () => {
     expect(screen.queryByRole("button", { name: "Set origin" })).not.toBeInTheDocument();
   });
 
-  it("shows an error when block height is zero or negative and Continue is clicked", async () => {
+  it("shows an error when block height is negative and Continue is clicked", async () => {
     const user = userEvent.setup();
     installFetchMock(createState());
     renderApp();
@@ -898,10 +898,10 @@ describe("CubOS editor interactions", () => {
 
     const blockHeight = await screen.findByLabelText("Reference height (mm)");
     await user.clear(blockHeight);
-    await user.type(blockHeight, "0");
+    await user.type(blockHeight, "-1");
     await user.click(screen.getByRole("button", { name: "Continue" }));
 
-    expect(await screen.findByText("Calibration reference height must be greater than 0.")).toBeInTheDocument();
+    expect(await screen.findByText("Calibration reference height must be 0 or greater.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set origin" })).not.toBeInTheDocument();
   });
 

@@ -6,8 +6,8 @@ import {
   getCalibrationBlockHeight,
   getConfiguredHomingPullOff,
   getFactoryZTravel,
-} from "./calibrationMath";
-import type { GantryConfig } from "../../types";
+} from "../../../../src/components/gantry/calibrationMath";
+import type { GantryConfig } from "../../../../src/types";
 
 function gantryConfig(): GantryConfig {
   return {
@@ -77,6 +77,20 @@ describe("factory Z calibration inputs", () => {
     const config = gantryConfig();
     delete (config.cnc as unknown as Record<string, unknown>).calibration_block_height_mm;
     expect(() => getCalibrationBlockHeight(config)).toThrow("cnc.calibration_block_height_mm");
+  });
+
+  it("throws when calibration_block_height_mm is null or negative", () => {
+    const config = gantryConfig();
+    config.cnc.calibration_block_height_mm = null;
+    expect(() => getCalibrationBlockHeight(config)).toThrow("cnc.calibration_block_height_mm");
+    config.cnc.calibration_block_height_mm = -1;
+    expect(() => getCalibrationBlockHeight(config)).toThrow("cnc.calibration_block_height_mm");
+  });
+
+  it("accepts a calibration_block_height_mm of 0 for a reference flush with the deck", () => {
+    const config = gantryConfig();
+    config.cnc.calibration_block_height_mm = 0;
+    expect(getCalibrationBlockHeight(config)).toBe(0);
   });
 
   it("defaults the homing pull-off when the YAML doesn't seed one", () => {
@@ -185,20 +199,30 @@ describe("calculateSingleInstrumentZCalibration", () => {
     })).toThrow("must be a finite number");
   });
 
-  it("throws when blockHeight is zero or negative", () => {
-    expect(() => calculateSingleInstrumentZCalibration({
+  it("treats a 0 mm reference flush with the deck as the deck surface", () => {
+    expect(calculateSingleInstrumentZCalibration({
       homeZ: 110,
       blockTouchZ: 60,
       blockHeight: 0,
       factoryZTravel: 110,
-    })).toThrow("Calibration reference height must be positive");
+    })).toMatchObject({
+      blockHeight: 0,
+      homeToBlockTravel: 50,
+      remainingBelowBlock: 60,
+      canReachDeckBottom: true,
+      zMin: 0,
+      zMax: 50,
+      maxTravelZ: 50,
+    });
+  });
 
+  it("throws when blockHeight is negative", () => {
     expect(() => calculateSingleInstrumentZCalibration({
       homeZ: 110,
       blockTouchZ: 60,
       blockHeight: -5,
       factoryZTravel: 110,
-    })).toThrow("Calibration reference height must be positive");
+    })).toThrow("Calibration reference height must be 0 or greater");
   });
 
   it("throws when factoryZTravel is zero or negative", () => {

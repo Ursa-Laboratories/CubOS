@@ -322,6 +322,7 @@ def _prompt_z_reference_height(
         "Z reference: use a calibration block (or any rigid, flat-topped reference of known "
         "height that every instrument can reach). The lowest instrument should touch its top."
     )
+    output("Enter 0 if the block is flush with the deck.")
     while True:
         raw = input_reader("Calibration block height in mm: ").strip()
         try:
@@ -329,8 +330,8 @@ def _prompt_z_reference_height(
         except ValueError:
             output("Enter a numeric block height in millimeters.")
             continue
-        if value <= 0:
-            output("Calibration block height must be > 0 mm.")
+        if value < 0:
+            output("Calibration block height must be >= 0 mm.")
             continue
         if max_height_mm is not None and value > max_height_mm:
             output(
