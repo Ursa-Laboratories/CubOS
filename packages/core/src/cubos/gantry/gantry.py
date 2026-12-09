@@ -212,6 +212,8 @@ class Gantry:
         y: float,
         z: float,
         travel_z: Optional[float] = None,
+        *,
+        xy_feed_rate: Optional[float] = None,
     ) -> None:
         """Move to absolute gantry coordinates.
 
@@ -244,6 +246,7 @@ class Gantry:
                 y_coordinate=machine_y,
                 z_coordinate=machine_z,
                 travel_z=machine_travel_z,
+                xy_feed_rate=xy_feed_rate,
             )
         except (
             MillConnectionError,

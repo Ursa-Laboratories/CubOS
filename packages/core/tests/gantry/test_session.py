@@ -449,6 +449,17 @@ def test_movement_error_does_not_mark_reconnect_required_for_bounds_violation(tm
     assert exc_info.value.requires_reconnect is False
 
 
+@pytest.mark.parametrize("blocking", [False, True])
+def test_manual_move_requests_xy_travel_feed(tmp_path, blocking):
+    session = GantrySession(gantry_factory=FakeGantry, sleep=lambda _: None)
+    session.connect(_write_gantry(tmp_path), filename="gantry.yaml")
+    if blocking:
+        session.move_to_blocking(x=12, y=24, z=30)
+    else:
+        session._move_worker(12, 24, 30)
+    assert ("move_to", {"x": 12, "y": 24, "z": 30, "xy_feed_rate": 2000}) in FakeGantry.instances[-1].calls
+
+
 def test_move_worker_publishes_and_resets_errors(tmp_path):
     class OneFailureGantry(FakeGantry):
         def __init__(self, config=None):

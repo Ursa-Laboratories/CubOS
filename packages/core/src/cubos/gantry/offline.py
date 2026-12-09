@@ -36,6 +36,8 @@ class OfflineGantry:
         y: float,
         z: float,
         travel_z: float | None = None,
+        *,
+        xy_feed_rate: float | None = None,
     ) -> None:
         self._coords = {"x": x, "y": y, "z": z}
 
