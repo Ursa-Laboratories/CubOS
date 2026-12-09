@@ -223,10 +223,13 @@ async def test_unknown_preset_and_missing_run_return_declared_errors(appliance):
 
 async def test_busy_operator_run_is_rejected_without_repeating_experiment(appliance):
     payload = appliance.settings.presets[0].bundle.as_payload()
-    response = await appliance.http.post("/api/v1/runs", json={**payload, "run_id": "operator-run", "mock_mode": True})
-    assert response.status_code == 202
-    await _wait_run(appliance, "operator-run", {"running"})
+    # Connect before the operator run starts so its 0.5 s pause only has to cover the submit.
     async with _serve(appliance) as port, _client(port) as client:
+        response = await appliance.http.post(
+            "/api/v1/runs", json={**payload, "run_id": "operator-run", "mock_mode": True}
+        )
+        assert response.status_code == 202
+        await _wait_run(appliance, "operator-run", {"running"})
         execution = await _command(client, "ProtocolExecution", "ExecuteProtocol", observable=True).execute(
             {"ProtocolName": "wire-demo", "RunId": "conflicting-run"}
         )
