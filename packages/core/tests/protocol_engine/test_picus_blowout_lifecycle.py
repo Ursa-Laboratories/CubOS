@@ -110,6 +110,39 @@ def test_standalone_blowout_lifts_same_xy_before_homing():
     assert pipette.loaded_volume_ul == 0.0
 
 
+@pytest.mark.parametrize(
+    ("height", "expected_retract_z"),
+    [(0.0, 50.0), (3.0, 53.0), (-5.0, 100.0)],
+)
+def test_picus_blowout_homes_at_action_height_when_nonnegative(
+    height, expected_retract_z,
+):
+    context, _, events = _rig()
+
+    blowout(context, "destination", height=height)
+
+    index, = _blowout_indices(events)
+    expected = [("pipette", "BLOW_OUT 0 5 3000")]
+    if height < 0:
+        expected.append(("move", 40.0, 50.0, expected_retract_z, None))
+    expected.append(("pipette", "HOME"))
+    assert events[index:] == expected
+
+
+def test_same_height_home_failure_propagates_without_retract_move():
+    context, _, events = _rig(fail="home")
+
+    with pytest.raises(PipetteCommandError, match="home failed"):
+        blowout(context, "destination", height=0.0)
+
+    index, = _blowout_indices(events)
+    assert events[index:] == [
+        ("pipette", "BLOW_OUT 0 5 3000"),
+        ("pipette", "HOME"),
+    ]
+    assert not any(event[0] == "move" for event in events[index:])
+
+
 @pytest.mark.parametrize("volume_ul, strokes", [(50.0, 1), (2500.0, 3)])
 def test_transfer_resets_only_after_final_stroke(volume_ul, strokes):
     context, _, events = _rig()
@@ -135,10 +168,14 @@ def test_transfer_resets_only_after_final_stroke(volume_ul, strokes):
 def test_composed_transfers_reset_before_next_aspiration(command):
     context, _, events = _rig()
     if command == "serial":
-        serial_transfer(context, "source", "plate", "A", volumes=[50.0, 50.0])
+        serial_transfer(
+            context, "source", "plate", "A", volumes=[50.0, 50.0],
+            destination_height=-5.0,
+        )
     else:
         flush_pipette(
             context, 50.0, cycles=2, source="source", waste="destination",
+            waste_height=-5.0,
         )
 
     indices = _blowout_indices(events)
@@ -204,7 +241,10 @@ def test_multi_dispense_reset_connection_failure_propagates(stage, monkeypatch):
         monkeypatch.setattr(context.gantry.controller, "move_to", reset)
 
     with pytest.raises(MillConnectionError) as caught:
-        multi_dispense(context, "source", ["destination", "plate.A1"], [50.0, 50.0])
+        multi_dispense(
+            context, "source", ["destination", "plate.A1"], [50.0, 50.0],
+            destination_height=-5.0,
+        )
 
     assert caught.value is failure
     assert len(_blowout_indices(events)) == 1
@@ -296,7 +336,7 @@ def test_mix_finishes_above_liquid_and_resets_before_commit(failure):
 
     def execute():
         mix(context, "destination", 50.0, cycles=1, height=-5.0,
-            blowout_height=3.0, x_offset_mm=3.0, y_offset_mm=-4.0)
+            blowout_height=-3.0, x_offset_mm=3.0, y_offset_mm=-4.0)
 
     if failure:
         with pytest.raises((RuntimeError, PipetteCommandError), match=failure):
@@ -306,13 +346,62 @@ def test_mix_finishes_above_liquid_and_resets_before_commit(failure):
     else:
         execute()
         index, = _blowout_indices(events)
-        assert events[index - 1] == ("move", 43.0, 46.0, 53.0, None)
+        assert events[index - 1] == ("move", 43.0, 46.0, 47.0, None)
         assert events[index:index + 3] == [
             ("pipette", "BLOW_OUT 0 5 3000"),
             ("move", 43.0, 46.0, 100.0, None),
             ("pipette", "HOME"),
         ]
         assert events[-1][0] == "commit"
+
+
+@pytest.mark.parametrize("blowout_height", [0.0, 3.0])
+def test_tracked_mix_nonnegative_reset_commits_after_home(blowout_height):
+    context, _, events = _rig()
+    context.campaign_id = 7
+    context.fluid_state_id = 11
+    context.data_store = MagicMock()
+    context.data_store.begin_fluid_mix.return_value = True
+    context.data_store.complete_fluid_mix.side_effect = (
+        lambda key: events.append(("commit", key))
+    )
+
+    mix(
+        context, "destination", 50.0, cycles=1, height=-5.0,
+        blowout_height=blowout_height,
+    )
+
+    index, = _blowout_indices(events)
+    assert events[index:index + 2] == [
+        ("pipette", "BLOW_OUT 0 5 3000"),
+        ("pipette", "HOME"),
+    ]
+    context.data_store.complete_fluid_mix.assert_called_once()
+    assert events[-1][0] == "commit"
+
+
+@pytest.mark.parametrize("blowout_height", [0.0, 3.0])
+def test_tracked_mix_nonnegative_home_failure_reconciles(blowout_height):
+    context, _, events = _rig(fail="home")
+    context.campaign_id = 7
+    context.fluid_state_id = 11
+    context.data_store = MagicMock()
+    context.data_store.begin_fluid_mix.return_value = True
+
+    with pytest.raises(PipetteCommandError, match="home failed"):
+        mix(
+            context, "destination", 50.0, cycles=1, height=-5.0,
+            blowout_height=blowout_height,
+        )
+
+    index, = _blowout_indices(events)
+    assert events[index:index + 2] == [
+        ("pipette", "BLOW_OUT 0 5 3000"),
+        ("pipette", "HOME"),
+    ]
+    assert not any(event[0] == "move" for event in events[index:])
+    context.data_store.complete_fluid_mix.assert_not_called()
+    context.data_store.mark_fluid_reconciliation_required.assert_called_once()
 
 
 def test_mix_rejects_insufficient_blowout_clearance_before_motion():

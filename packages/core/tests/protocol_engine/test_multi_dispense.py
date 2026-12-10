@@ -71,7 +71,7 @@ def test_one_aspiration_order_and_volume_bookkeeping(ctx, monkeypatch):
         ("blowout", (25,), 0),
     ]
     if pipette.requires_home_after_blowout:
-        expected.extend([("move", (70, 50, 100)), ("home", (), 0)])
+        expected.append(("home", (), 0))
     assert events == expected
 
 
@@ -231,7 +231,7 @@ def test_failure_propagates_without_repeating_any_action(ctx, monkeypatch, stage
     else:
         {"aspirate": aspirate, "blowout": blowout}[stage].side_effect = failure
     with pytest.raises(MillConnectionError) as caught:
-        run(ctx)
+        run(ctx, destination_height=-2)
     assert caught.value is failure
     assert aspirate.call_count == 1
     assert dispense.call_count == (2 if stage == "blowout" else 0)

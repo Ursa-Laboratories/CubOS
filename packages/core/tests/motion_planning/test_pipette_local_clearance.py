@@ -467,7 +467,13 @@ def test_local_plate_clearance_and_xy_offsets_work_together(command):
     ]
 
 
-def test_local_transfer_preserves_picus_withdrawal_before_next_plate_action():
+@pytest.mark.parametrize(
+    ("destination_height", "expected_reset_z"),
+    [(-5.0, 100.0), (0.0, 40.0), (3.0, 43.0)],
+)
+def test_local_transfer_preserves_picus_reset_before_next_plate_action(
+    destination_height, expected_reset_z,
+):
     context, controller, pipette = _plate()
     pipette.requires_home_after_blowout = True
     home_poses = []
@@ -476,14 +482,17 @@ def test_local_transfer_preserves_picus_withdrawal_before_next_plate_action():
         CommandCall("transfer", {
             "source": "plate.A1", "destination": "plate.A2", "volume_ul": 25,
             "destination_x_offset_mm": 2, "destination_y_offset_mm": -3,
+            "destination_height": destination_height,
             "travel_clearance": 7,
         }),
         CommandCall("aspirate", {"position": "plate.A1", "volume_ul": 25}),
     ]).execute(context)
 
     assert _local_transit(context.planned_motion_steps[0].plans[1])
-    assert home_poses == [{"x": 82.0, "y": 47.0, "z": 100.0}]
-    assert context.planned_motion_steps[1].plans[0].start == Point3D(82, 47, 100)
+    assert home_poses == [{"x": 82.0, "y": 47.0, "z": expected_reset_z}]
+    assert context.planned_motion_steps[1].plans[0].start == Point3D(
+        82, 47, expected_reset_z,
+    )
     assert controller.moves == [
         (segment.end.x, segment.end.y, segment.end.z, None)
         for plan in context.motion_plans for segment in plan.segments

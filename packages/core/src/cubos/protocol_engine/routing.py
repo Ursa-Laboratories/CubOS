@@ -225,8 +225,7 @@ class RoutingSession:
                 for axis in ("x", "y", "z")
             ):
                 raise ProtocolExecutionError(
-                    "Stationary pipette plan does not match the controller pose. "
-                    "No liquid action was attempted."
+                    "Stationary pipette plan does not match the controller pose."
                 )
         for segment in plan.segments:
             self._validate_actual_tool_state(segment.tool_state)
@@ -611,10 +610,14 @@ class RoutingSession:
             current.x, current.y,
             retract_z + pipette.depth + tool_state.attached_tip_extension_mm,
         )
+        if math.isclose(current.z, end.z, rel_tol=0.0, abs_tol=1e-9):
+            end = current
         plan = self._plan(
             current, end, "pipette", tool_state,
             (_fixture_key(self.context.deck, position),), "blowout", "withdrawal",
         )
+        if not plan.segments:
+            self._stationary_engagements[id(plan)] = (plan, tool_state)
         return plan, end
 
     def _plan_mix(
@@ -744,16 +747,20 @@ class RoutingSession:
         )
         end = _carriage_for(self.context, instrument, action, tool_state)
         target = self.context.deck.resolve_labware_target(position)
-        if (
+        same_xy = current.x == end.x and current.y == end.y
+        local_plate_travel = (
             travel_clearance is not None
-            and instrument == previous_instrument == tool_state.instrument == "pipette"
-            and tool_state.attached_tip_extension_mm > 0
-            and previous_target == fixture_key
             and isinstance(target.labware, WellPlate)
             and target.location_id is not None
+        )
+        if (
+            instrument == previous_instrument == tool_state.instrument == "pipette"
+            and tool_state.attached_tip_extension_mm > 0
+            and previous_target == fixture_key
+            and (local_plate_travel or (command == "drop_tip" and same_xy))
         ):
             try:
-                if current.x == end.x and current.y == end.y:
+                if same_xy:
                     direct = self._plan(
                         current, end, instrument, tool_state, (fixture_key,),
                         command, operation,
