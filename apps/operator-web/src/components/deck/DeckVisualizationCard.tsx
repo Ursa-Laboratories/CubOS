@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useMemo, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
 import { btn, panelTitle } from "../../theme";
 import type { Coordinate3D, GantryConfig, GantryPosition } from "../../types";
-import { getDeckMoveTargets, type DeckMoveTarget } from "../../utils/deckMoveTargets";
+import { getDeckMoveGroups, type DeckMoveTarget } from "../../utils/deckMoveTargets";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import DeckVisualization from "./DeckVisualization";
 import "./DeckVisualizationCard.css";
@@ -58,6 +58,7 @@ export default function DeckVisualizationCard({
   ...deckProps
 }: Props) {
   const [moveMode, setMoveMode] = useState(false);
+  const [labware, setLabware] = useState("");
   const [target, setTarget] = useState("");
   const [instrument, setInstrument] = useState("");
   const [confirmation, setConfirmation] = useState<{
@@ -69,10 +70,14 @@ export default function DeckVisualizationCard({
   const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
   const { instruments } = deckProps;
   const moveDeck = move?.deck ?? null;
-  const targets = useMemo(() => getDeckMoveTargets(moveDeck), [moveDeck]);
+  const groups = useMemo(() => getDeckMoveGroups(moveDeck), [moveDeck]);
+  const targets = useMemo(() => Array.from(groups.values()).flat(), [groups]);
   const instrumentNames = Object.keys(instruments ?? {});
   const showMoveControls = !!move && mode === "2D";
-  const selectedTarget = targets.some((entry) => entry.target === target) ? target : "";
+  const selectedLabware = groups.size === 1 ? groups.keys().next().value ?? ""
+    : groups.has(labware) ? labware : "";
+  const positions = groups.get(selectedLabware);
+  const selectedTarget = positions?.some((entry) => entry.target === target) ? target : "";
   const selectedInstrument = instrumentNames.length === 1 ? instrumentNames[0]
     : instrumentNames.includes(instrument) ? instrument : "";
   const blockedReason = move?.blockedReason ?? (
@@ -89,6 +94,7 @@ export default function DeckVisualizationCard({
   }
 
   const resetSelection = () => {
+    setLabware("");
     setTarget("");
     setInstrument("");
     setConfirmation(null);
@@ -96,11 +102,16 @@ export default function DeckVisualizationCard({
   };
 
   const reviewMove = (nextTarget: string) => {
-    const entry = targets.find(({ target: name }) => name === nextTarget);
-    if (!moveEnabled || !entry || !selectedInstrument) return;
-    setTarget(nextTarget);
-    setMessage(null);
-    setConfirmation({ deck: moveDeck, instruments, target: entry, instrument: selectedInstrument });
+    if (!moveEnabled || !selectedInstrument) return;
+    for (const [group, choices] of groups) {
+      const entry = choices.find(({ target: name }) => name === nextTarget);
+      if (!entry) continue;
+      setLabware(group);
+      setTarget(nextTarget);
+      setMessage(null);
+      setConfirmation({ deck: moveDeck, instruments, target: entry, instrument: selectedInstrument });
+      break;
+    }
   };
 
   const executeMove = async () => {
@@ -187,10 +198,27 @@ export default function DeckVisualizationCard({
               </select>
             </label>
             <label>
+              Labware
+              <select
+                value={selectedLabware}
+                disabled={!moveEnabled}
+                title={!moveEnabled ? (blockedReasonLabel ?? undefined) : undefined}
+                onChange={(event) => {
+                  setLabware(event.target.value);
+                  setTarget("");
+                  setConfirmation(null);
+                  setMessage(null);
+                }}
+              >
+                {groups.size !== 1 && <option value="">Select labware</option>}
+                {Array.from(groups.keys(), (name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            <label>
               Position
               <select
                 value={selectedTarget}
-                disabled={!moveEnabled || !selectedInstrument}
+                disabled={!moveEnabled || !selectedInstrument || !selectedLabware}
                 title={!moveEnabled ? (blockedReasonLabel ?? undefined) : undefined}
                 onChange={(event) => {
                   setTarget(event.target.value);
@@ -198,7 +226,7 @@ export default function DeckVisualizationCard({
                 }}
               >
                 <option value="">Select position</option>
-                {targets.map(({ target: name }) => <option key={name}>{name}</option>)}
+                {positions?.map(({ target: name, label }) => <option key={name} value={name}>{label}</option>)}
               </select>
             </label>
             <button

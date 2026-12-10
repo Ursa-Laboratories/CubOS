@@ -90,9 +90,9 @@ Z up, and `Z` for Z down. The same step sizes apply.
 ## Move above a deck position
 
 In **Visualize**, select **2D → Move to**. Choose the mounted instrument, then
-click a well, tip, vial, or other saved deck position. For a dense plate, use
-the **Position** list to select the exact address, such as
-`holder_02.plate.P24`. Check the highlighted target and instrument in the
+click a well, tip, vial, or other saved deck position. You can also select
+**Labware** (such as `holder_02.plate`), choose a **Position** (such as `P24`),
+and select **Review move**. Check the highlighted target and instrument in the
 confirmation and choose **Yes** to move or **No** to cancel.
 
 The gantry uses the selected instrument’s XY offsets and finishes at carriage

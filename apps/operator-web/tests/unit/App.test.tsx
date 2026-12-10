@@ -539,6 +539,7 @@ describe("Visualize deck moves", () => {
     const plot = screen.getByTestId("deck-visualization");
     expect(plot.querySelector("[data-move-target]")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Move to" }));
+    expect(screen.getByRole("combobox", { name: "Labware" })).toHaveValue("plate_1");
     const marker = plot.querySelector('[data-move-target="plate_1.A1"]');
     expect(marker).not.toBeNull();
     fireEvent.click(marker!);
