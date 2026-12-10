@@ -8,17 +8,25 @@ import math
 import re
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Mapping, Optional
 
 import yaml
 
 from cubos.data import DataStore, create_campaign_for_protocol_run
+from cubos.deck import load_deck_from_yaml_safe
+from cubos.deck.errors import DeckLoaderError
 from cubos.gantry.gantry import Gantry
-from cubos.gantry.errors import CommandExecutionError, JogAcceptanceUnknownError, MillConnectionError
+from cubos.gantry.errors import (
+    CommandExecutionError, JogAcceptanceUnknownError, LocationNotFound,
+    MillConnectionError, StatusReturnError,
+)
 from cubos.gantry.gantry_config import OriginPolicy
-from cubos.gantry.origin import translate_calibrated_safe_z
+from cubos.gantry.instrument_loader import load_instrumented_gantry_from_config
+from cubos.gantry.loader import parse_gantry_config
+from cubos.gantry.origin import translate_calibrated_safe_z, validate_working_volume_origin
 from cubos.gantry.grbl_settings import normalize_expected_grbl_settings
 from cubos.gantry.limit_recovery import (
     LimitRecoveryResult,
@@ -26,6 +34,9 @@ from cubos.gantry.limit_recovery import (
     recover_from_limit_alarm,
 )
 from cubos.gantry.yaml_schema import GantryYamlSchema
+from cubos.motion_planning import Point3D
+from cubos.protocol_engine.routing import RoutingSession
+from cubos.protocol_engine.runtime import ProtocolContext
 from cubos.protocol_engine.setup import setup_protocol
 
 
@@ -154,6 +165,8 @@ class GantrySession:
         self._last_jog_id: str | None = None
         self._failed_jog_id: str | None = None
         self._jog_cancel_generation = 0
+        self._deck_move_active = False
+        self._deck_hold_generation = 0
         self.logger = logging.getLogger(f"{__name__}.{self.__class__.__name__}")
 
     @property
@@ -393,12 +406,19 @@ class GantrySession:
         return self.position()
 
     def feed_hold(self) -> GantryPositionSnapshot:
+        if self._cancel_deck_move():
+            self._send_feed_hold_interrupt()
+            return self.position()
         with self._locked_gantry() as gantry:
             gantry.stop()
         return self.position()
 
     def feed_hold_interrupt(self) -> None:
         """Send feed hold without waiting for the operation lock."""
+        self._cancel_deck_move()
+        self._send_feed_hold_interrupt()
+
+    def _send_feed_hold_interrupt(self) -> None:
         gantry = self._require_connected()
         try:
             gantry.feed_hold_realtime()
@@ -454,6 +474,164 @@ class GantrySession:
             self._clear_jog_history_locked()
             gantry.move_to(x=float(x), y=float(y), z=float(z), xy_feed_rate=MANUAL_MOVE_XY_FEED_RATE)
         return self.position()
+
+    def move_to_deck_target(
+        self,
+        *,
+        deck_path: str | Path,
+        target: str,
+        instrument: str,
+        expected_gantry_filename: str,
+        expected_position: Mapping[str, float],
+    ) -> GantryPositionSnapshot:
+        """Move the selected tool above a saved deck target at the carriage ceiling."""
+        with self._locked_deck_move() as (gantry, hold_generation):
+            self._require_deck_move_not_held(hold_generation)
+            if self._connected_gantry_filename != expected_gantry_filename:
+                raise GantrySessionHealthCheckError(
+                    "The selected gantry differs from the connected gantry. Reconnect before moving."
+                )
+            self._require_verified_calibration_frame_locked()
+            if self.calibration_active or self._homing_active:
+                raise CalibrationBlockedError("Finish calibration or homing before moving to a deck target.")
+            if self.calibration_warning:
+                raise CalibrationBlockedError(self.calibration_warning)
+            config = parse_gantry_config(self._connected_gantry_config or {})
+            validate_working_volume_origin(config)
+            try:
+                deck = load_deck_from_yaml_safe(deck_path, factory_z_travel_mm=config.factory_z_travel_mm)
+                coordinate = deck.resolve_coordinate(target)
+            except (DeckLoaderError, KeyError, TypeError, ValueError) as exc:
+                self.logger.debug("Deck target resolution failed", exc_info=True)
+                raise ValueError(f"Cannot resolve deck target {target!r}: {type(exc).__name__}: {exc}") from exc
+            if any(
+                not math.isclose(
+                    getattr(coordinate, axis), expected_position[axis],
+                    rel_tol=0.0, abs_tol=0.001,
+                )
+                for axis in ("x", "y", "z")
+            ):
+                raise GantrySessionHealthCheckError(
+                    "Saved deck target changed. Reload the deck and select the target again."
+                )
+            if instrument not in config.instruments:
+                raise ValueError(f"Unknown mounted instrument {instrument!r}.")
+
+            mounted = load_instrumented_gantry_from_config(config, gantry)
+            tool = mounted.instruments[instrument]
+            ceiling = config.working_volume.z_max
+            end = Point3D(coordinate.x - tool.offset_x, coordinate.y - tool.offset_y, ceiling)
+            target_z = coordinate.z + tool.depth
+            if not math.isfinite(target_z) or target_z >= ceiling:
+                raise MovementOutOfBoundsError(
+                    f"Instrument {instrument!r} cannot clear deck target {target!r} at the travel height."
+                )
+            self._validate_manual_move_target_locked(x=end.x, y=end.y, z=end.z)
+            start, snapshot = self._read_idle_deck_move_position_locked()
+            self._validate_manual_move_target_locked(x=start.x, y=start.y, z=start.z)
+            warning = self._calibration_mismatch_warning(gantry, self._connected_gantry_config or {})
+            if warning:
+                self._calibration_warning = warning
+                raise CalibrationBlockedError(warning)
+
+            if deck.planning_enabled:
+                router = RoutingSession(ProtocolContext(gantry=mounted, deck=deck, gantry_config=config))
+                plan = router.plan_deck_hover(start, end, instrument)
+                waypoints = [segment.end for segment in plan.segments]
+            else:
+                lifted = Point3D(start.x, start.y, ceiling)
+                waypoints = [
+                    point for previous, point in ((start, lifted), (lifted, end))
+                    if previous != point
+                ]
+
+            if waypoints:
+                observed, snapshot = self._read_idle_deck_move_position_locked()
+                if observed != start:
+                    raise GantrySessionHealthCheckError(
+                        "Gantry position changed while preparing the deck move."
+                    )
+            self._clear_jog_history_locked()
+            self._move_error = None
+            for waypoint in waypoints:
+                self._require_deck_move_not_held(hold_generation)
+                try:
+                    if deck.planning_enabled:
+                        gantry.move_linear_to(waypoint.x, waypoint.y, waypoint.z)
+                    else:
+                        gantry.move_to(
+                            x=waypoint.x, y=waypoint.y, z=waypoint.z,
+                            xy_feed_rate=MANUAL_MOVE_XY_FEED_RATE,
+                        )
+                except MillConnectionError:
+                    self._invalidate_jog_reference_locked()
+                    raise
+                except Exception as exc:
+                    if self._looks_like_alarm_error(exc):
+                        self._latch_alarm_locked(self._alarm_status_from_error(exc))
+                        raise GantryAlarmError("Controller fault during deck movement.") from exc
+                    raise
+                self._require_deck_move_not_held(hold_generation)
+                try:
+                    reached, snapshot = self._read_idle_deck_move_position_locked()
+                except MillConnectionError:
+                    self._invalidate_jog_reference_locked()
+                    raise
+                if any(
+                    abs(getattr(reached, axis) - getattr(waypoint, axis)) > 0.01
+                    for axis in ("x", "y", "z")
+                ):
+                    raise GantrySessionHealthCheckError(
+                        "Gantry did not reach the planned deck move waypoint. Movement stopped."
+                    )
+            return snapshot
+
+    @contextmanager
+    def _locked_deck_move(self) -> Iterator[tuple[Gantry, int]]:
+        hold_generation = self._deck_hold_generation
+        with self._locked_gantry(blocking=False) as gantry:
+            with self._jog_history_lock:
+                self._deck_move_active = True
+            try:
+                yield gantry, hold_generation
+            finally:
+                with self._jog_history_lock:
+                    self._deck_move_active = False
+
+    def _cancel_deck_move(self) -> bool:
+        with self._jog_history_lock:
+            self._deck_hold_generation += 1
+            return self._deck_move_active
+
+    def _require_deck_move_not_held(self, hold_generation: int) -> None:
+        if hold_generation != self._deck_hold_generation:
+            raise GantrySessionHealthCheckError("Deck movement stopped by feed hold.")
+
+    def _read_idle_deck_move_position_locked(self) -> tuple[Point3D, GantryPositionSnapshot]:
+        try:
+            info = self._require_connected().get_position_info()
+        except (LocationNotFound, StatusReturnError) as exc:
+            if self._looks_like_alarm_error(exc):
+                self._latch_alarm_locked(self._alarm_status_from_error(exc))
+                raise GantryAlarmError("Controller fault prevents deck movement.") from exc
+            raise GantrySessionHealthCheckError("Deck movement requires a verified work position.") from exc
+
+        status = str(info.get("raw_status", info.get("status", "Unknown")))
+        if looks_like_limit_alarm(status):
+            self._latch_alarm_locked(status)
+            raise GantryAlarmError(f"Controller fault prevents deck movement: {status}")
+        if not re.fullmatch(r"(?:Idle|<Idle(?:\|[^>]+)?>)", status, re.IGNORECASE):
+            raise GantrySessionHealthCheckError(
+                f"Deck movement requires an Idle controller. Observed {status!r}."
+            )
+
+        try:
+            work_pos = info["work_pos"]
+            position = Point3D(*(float(work_pos[axis]) for axis in ("x", "y", "z")))
+            snapshot = self._read_position_locked(info=info)
+        except (KeyError, TypeError, ValueError) as exc:
+            raise GantrySessionHealthCheckError("Deck movement requires a verified work position.") from exc
+        return position, snapshot
 
     def jog(
         self,
@@ -1593,8 +1771,8 @@ class GantrySession:
             raise GantryNotConnectedError("Gantry not connected")
         return self._gantry
 
-    def _locked_gantry(self) -> _LockedGantry:
-        return _LockedGantry(self)
+    def _locked_gantry(self, *, blocking: bool = True) -> _LockedGantry:
+        return _LockedGantry(self, blocking=blocking)
 
     @staticmethod
     def _normalize_grbl_setting_code(setting: str) -> str:
@@ -1638,11 +1816,13 @@ class GantrySession:
 
 
 class _LockedGantry:
-    def __init__(self, session: GantrySession) -> None:
+    def __init__(self, session: GantrySession, *, blocking: bool = True) -> None:
         self._session = session
+        self._blocking = blocking
 
     def __enter__(self) -> Gantry:
-        self._session._lock.acquire()
+        if not self._session._lock.acquire(blocking=self._blocking):
+            raise GantrySessionHealthCheckError("Gantry is busy. Wait for the current operation to finish.")
         try:
             return self._session._require_connected()
         except BaseException:

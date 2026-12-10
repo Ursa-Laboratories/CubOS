@@ -31,6 +31,8 @@ type FetchMockOptions = {
   runStatus?: () => ProtocolRunStatus;
   validateSetup?: () => Response | Promise<Response>;
   calibrationWarning?: string | null;
+  gantryPosition?: Partial<GantryPosition>;
+  moveToDeckTarget?: () => Response | Promise<Response>;
   fluidStates?: FluidStateSummary[];
   runsSubmit?: (body: Record<string, unknown> | null) => Response | Promise<Response>;
   runsGet?: (runId: string) => Response | Promise<Response>;
@@ -190,6 +192,7 @@ function installFetchMock(state: ApiState, options: FetchMockOptions = {}) {
     connected: gantryConnected,
     calibration_active: false,
     calibration_warning: options.calibrationWarning ?? null,
+    ...options.gantryPosition,
   });
 
   const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -288,6 +291,9 @@ function installFetchMock(state: ApiState, options: FetchMockOptions = {}) {
     }
     if (path === "/api/v1/gantry/position") {
       return jsonResponse(gantryPosition());
+    }
+    if (path === "/api/v1/gantry/move-to-deck-target" && method === "POST") {
+      return options.moveToDeckTarget?.() ?? jsonResponse(gantryPosition(10, 20, 30));
     }
     if (path === "/api/v1/gantry/connect" && method === "POST") {
       gantryConnected = true;
@@ -505,6 +511,175 @@ async function connectGantry(user: ReturnType<typeof userEvent.setup>) {
 async function returnToWorkflowTab(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "Workflow" }));
 }
+
+describe("Visualize deck moves", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  const path = "/api/v1/gantry/move-to-deck-target";
+
+  async function openVisualize(user: ReturnType<typeof userEvent.setup>, connect = true) {
+    renderApp();
+    await waitForSettingsLoad();
+    await loadRequiredProtocolDependencies(user);
+    if (connect) {
+      await connectGantry(user);
+      const homeLater = screen.queryByRole("button", { name: "Not now" });
+      if (homeLater) await user.click(homeLater);
+    }
+    await user.click(screen.getByRole("button", { name: "Visualize" }));
+  }
+
+  it("selects a plotted target and sends one request only after Yes", async () => {
+    const user = userEvent.setup();
+    const fetchMock = installFetchMock(createState());
+    await openVisualize(user);
+
+    expect(screen.getByRole("button", { name: "View" })).toHaveAttribute("aria-pressed", "true");
+    const plot = screen.getByTestId("deck-visualization");
+    expect(plot.querySelector("[data-move-target]")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+    expect(screen.getByRole("combobox", { name: "Labware" })).toHaveValue("plate_1");
+    const marker = plot.querySelector('[data-move-target="plate_1.A1"]');
+    expect(marker).not.toBeNull();
+    fireEvent.click(marker!);
+    expect(screen.getByRole("combobox", { name: "Position" })).toHaveValue("plate_1.A1");
+    expect(plot.querySelector('[data-selected-move-target="plate_1.A1"]')).toBeInTheDocument();
+    const review = screen.getByRole("button", { name: "Review move" });
+    expect(screen.getByRole("combobox", { name: "Instrument" })).toHaveValue("pipette_1");
+
+    const confirm = () => within(screen.getByRole("alertdialog", { name: "Confirm deck move" }));
+    expect(confirm().getByText("Move pipette_1 above plate_1.A1 at travel height? Check that the gantry path is clear.")).toBeInTheDocument();
+    expect(confirm().getByRole("button", { name: "No" })).toHaveFocus();
+    await user.click(confirm().getByRole("button", { name: "No" }));
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(0);
+    await user.click(review);
+    await user.click(confirm().getByRole("button", { name: "Yes" }));
+
+    expect(await screen.findByText("Move complete above plate_1.A1.")).toBeInTheDocument();
+    const posts = fetchMock.mock.calls.filter(([url]) => url === path);
+    expect(posts).toHaveLength(1);
+    expect(posts[0][1]?.method).toBe("POST");
+    expect(JSON.parse(String(posts[0][1]?.body))).toEqual({
+      deck_filename: "cub_deck.yaml",
+      gantry_filename: "cubos.yaml",
+      target: "plate_1.A1",
+      instrument: "pipette_1",
+      expected_position: { x: 10, y: 20, z: 30 },
+    });
+  });
+
+  it("lets the operator choose the instrument when more than one is mounted", async () => {
+    const user = userEvent.setup();
+    const state = createState();
+    const instruments = state.gantries["cubos.yaml"].config.instruments;
+    instruments.pipette_2 = { ...instruments.pipette_1, offset_x: 25 };
+    installFetchMock(state);
+    await openVisualize(user);
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+
+    const positions = screen.getByRole("combobox", { name: "Position" });
+    expect(positions).toBeDisabled();
+    await user.selectOptions(screen.getByRole("combobox", { name: "Instrument" }), "pipette_2");
+    expect(positions).toBeEnabled();
+    const marker = screen.getByTestId("deck-visualization").querySelector('[data-move-target="plate_1.A2"]');
+    expect(marker).not.toBeNull();
+    fireEvent.click(marker!);
+    const dialog = screen.getByRole("alertdialog", { name: "Confirm deck move" });
+    expect(within(dialog).getByText(/^Move pipette_2 above plate_1.A2 at travel height/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["The target is outside the working volume.", "The target is outside the working volume."],
+    ["Calibration needed: controller travel differs. $132: expected 81, got 71.6", "Move blocked. Check the gantry profile in Advanced."],
+  ])("disables another move while pending and reports %s", async (detail, expected) => {
+    const user = userEvent.setup();
+    let resolveMove!: (response: Response) => void;
+    const response = new Promise<Response>((resolve) => { resolveMove = resolve; });
+    const fetchMock = installFetchMock(createState(), { moveToDeckTarget: () => response });
+    await openVisualize(user);
+
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Position" }), "plate_1.A2");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Instrument" }), "pipette_1");
+    const review = screen.getByRole("button", { name: "Review move" });
+    await user.click(review);
+    await user.click(screen.getByRole("button", { name: "Yes" }));
+    expect(await screen.findByText("Moving…")).toBeInTheDocument();
+    expect(review).toBeDisabled();
+    expect(screen.getByRole("button", { name: "3D" })).toBeDisabled();
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
+
+    resolveMove(new Response(JSON.stringify({ detail }), { status: 409 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
+    expect(review).toBeEnabled();
+  });
+
+  it.each<{ reason: string; options: FetchMockOptions; connect?: boolean }>([
+    { reason: "Connect the gantry.", options: {}, connect: false },
+    { reason: "Finish calibration before moving.", options: { gantryPosition: { calibration_active: true } } },
+    { reason: "Check the gantry profile in Advanced.", options: { calibrationWarning: "Calibration needed: connected, but controller GRBL settings differ from the selected gantry YAML. Run calibration again before trusting coordinates or running protocols. $130: expected 406.879, got 407; $131: expected 400.73, got 401.5; $132: expected 81, got 71.6" } },
+    { reason: "Wait for the protocol to finish.", options: { runStatus: () => ({ active: true, protocol_file: "move.yaml" }) } },
+  ])("blocks move when the operator must act: $reason", async ({ reason, options, connect }) => {
+    const user = userEvent.setup();
+    const fetchMock = installFetchMock(createState(), options);
+    await openVisualize(user, connect);
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+    if (options.calibrationWarning) {
+      await waitFor(() => expect(screen.queryByText(options.calibrationWarning!)).not.toBeInTheDocument());
+      expect(screen.getByRole("combobox", { name: "Instrument" })).toHaveAttribute("title", reason);
+      await user.click(screen.getByRole("button", { name: "Advanced" }));
+      expect(await screen.findByText(options.calibrationWarning)).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+    }
+    expect(screen.getByRole("combobox", { name: "Position" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review move" })).toBeDisabled();
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(0);
+  });
+
+  it("dismisses a pending confirmation when the gantry disconnects", async () => {
+    const user = userEvent.setup();
+    const position: Partial<GantryPosition> = {};
+    const fetchMock = installFetchMock(createState(), { gantryPosition: position });
+    await openVisualize(user);
+
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+    await user.selectOptions(screen.getByRole("combobox", { name: "Position" }), "plate_1.A1");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Instrument" }), "pipette_1");
+    await user.click(screen.getByRole("button", { name: "Review move" }));
+    expect(screen.getByRole("alertdialog", { name: "Confirm deck move" })).toBeInTheDocument();
+
+    position.connected = false;
+    expect(await screen.findByText("Connect the gantry.")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog", { name: "Confirm deck move" })).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(0);
+
+    position.connected = true;
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review move" })).toBeEnabled());
+    expect(screen.queryByRole("alertdialog", { name: "Confirm deck move" })).not.toBeInTheDocument();
+  });
+
+  it("blocks moves for an unsaved deck and returns to View after leaving Visualize", async () => {
+    const user = userEvent.setup();
+    installFetchMock(createState());
+    renderApp();
+    await waitForSettingsLoad();
+    await loadRequiredProtocolDependencies(user);
+    await connectGantry(user);
+    await user.click(await screen.findByRole("button", { name: "Not now" }));
+    await user.type(await screen.findByDisplayValue("Deck Plate"), " draft");
+
+    await user.click(screen.getByRole("button", { name: "Visualize" }));
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+    expect(await screen.findByText("Save the deck and gantry changes first.")).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Position" })).toBeDisabled();
+    await returnToWorkflowTab(user);
+    expect(screen.queryByRole("button", { name: "Move to" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Visualize" }));
+    expect(screen.getByRole("button", { name: "View" })).toHaveAttribute("aria-pressed", "true");
+  });
+});
 
 describe("CubOS editor interactions", () => {
   beforeEach(() => {

@@ -100,6 +100,21 @@ class MoveToRequest(BaseModel):
     z: float
 
 
+class DeckTargetPosition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
+    z: float = Field(allow_inf_nan=False)
+
+
+class MoveToDeckTargetRequest(BaseModel):
+    deck_filename: str = Field(min_length=1, strict=True)
+    gantry_filename: str = Field(min_length=1, strict=True)
+    target: str = Field(min_length=1, strict=True)
+    instrument: str = Field(min_length=1, strict=True)
+    expected_position: DeckTargetPosition
+
+
 class SetWorkCoordinatesRequest(BaseModel):
     x: Optional[float] = None
     y: Optional[float] = None
@@ -465,6 +480,33 @@ def move_to_blocking(req: MoveToRequest) -> GantryPosition:
         )
     except Exception as exc:
         raise _session_http_exception(exc, default_action="Move") from exc
+
+
+@router.post("/move-to-deck-target")
+def move_to_deck_target(req: MoveToDeckTargetRequest) -> GantryPosition:
+    _reject_if_run_active()
+
+    settings = get_settings()
+    try:
+        deck_path = resolve_config_path(settings.configs_dir, "deck", req.deck_filename)
+        resolve_config_path(settings.configs_dir, "gantry", req.gantry_filename)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    if not deck_path.is_file():
+        raise HTTPException(404, f"Config not found: {req.deck_filename}")
+
+    session = _require_session()
+    try:
+        snapshot = session.move_to_deck_target(
+            deck_path=deck_path,
+            target=req.target,
+            instrument=req.instrument,
+            expected_gantry_filename=req.gantry_filename,
+            expected_position=req.expected_position.model_dump(),
+        )
+        return _position_response(snapshot, session=session)
+    except Exception as exc:
+        raise _session_http_exception(exc, default_action="Move to deck target") from exc
 
 
 @router.post("/jog-blocking")

@@ -50,6 +50,49 @@
   outline-offset: 1px;
 }
 
+.deck-visualization-card__move {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.deck-visualization-card__move label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--z-text-muted);
+  font-size: 12px;
+}
+
+.deck-visualization-card__move select {
+  min-width: 0;
+  max-width: min(280px, 100%);
+  min-height: 30px;
+  border: 1px solid var(--z-border);
+  border-radius: 5px;
+  background: var(--z-surface-sunken);
+  color: var(--z-ink);
+  font: inherit;
+}
+
+.deck-visualization-card__move button:disabled,
+.deck-visualization-card__toggle button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.deck-visualization-card__move-notice {
+  margin-bottom: 8px;
+  color: var(--z-text-muted);
+  font-size: 12px;
+}
+
+.deck-visualization-card__move-notice[role="alert"] {
+  color: var(--z-danger-text);
+}
+
 .deck-visualization-card__viewport,
 .deck-visualization-card__fallback > :last-child {
   flex: 1 1 auto;

@@ -15,6 +15,7 @@ export interface ConfirmOptions {
   cancelLabel?: string;
   /** Style the confirm button as destructive (discard flows). */
   danger?: boolean;
+  initialFocus?: "confirm" | "cancel";
 }
 
 interface ConfirmDialogProps extends ConfirmOptions {
@@ -28,11 +29,13 @@ export function ConfirmDialog({
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   danger = false,
+  initialFocus = "confirm",
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
-  const containFocus = useDialogFocus(confirmRef);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const containFocus = useDialogFocus(initialFocus === "cancel" ? cancelRef : confirmRef);
 
   return (
     <div
@@ -61,7 +64,7 @@ export function ConfirmDialog({
         {title && <h3 style={titleStyle}>{title}</h3>}
         <p style={messageStyle}>{message}</p>
         <div style={actionsStyle}>
-          <button type="button" onClick={onCancel} style={theme.btn.secondary}>
+          <button type="button" ref={cancelRef} onClick={onCancel} style={theme.btn.secondary}>
             {cancelLabel}
           </button>
           <button

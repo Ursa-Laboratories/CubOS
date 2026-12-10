@@ -1,7 +1,10 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import DeckVisualization from "./DeckVisualization";
-import type { DeckResponse } from "../../types";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+import DeckVisualization from "../../../../src/components/deck/DeckVisualization";
+import DeckVisualizationCard from "../../../../src/components/deck/DeckVisualizationCard";
+import type { DeckResponse } from "../../../../src/types";
+import { getDeckMoveGroups } from "../../../../src/utils/deckMoveTargets";
 
 const deck: DeckResponse = {
   filename: "panda_deck.yaml",
@@ -111,6 +114,112 @@ const deck: DeckResponse = {
 };
 
 describe("DeckVisualization", () => {
+  it("selects calibrated nested 384- and 96-well targets and covers other labware positions", () => {
+    const nestedPlates = [[16, 24, 4.5, 50], [8, 12, 9, 200]].map(([rows, columns, pitch, x]) => {
+      const original = deck.labware[1];
+      if (original.config.type !== "well_plate_holder" || !original.config.well_plate) {
+        throw new Error("Expected a plate holder fixture");
+      }
+      const positions = Object.fromEntries(
+        Array.from({ length: rows * columns }, (_, index) => {
+          const row = Math.floor(index / columns);
+          const column = index % columns;
+          return [
+            `plate.${String.fromCharCode(65 + row)}${column + 1}`,
+            { x: x + column * pitch, y: 180 - row * pitch, z: 45 },
+          ];
+        }),
+      );
+      return {
+        ...original,
+        key: `holder_${rows * columns}`,
+        config: {
+          ...original.config,
+          well_plate: { ...original.config.well_plate, rows, columns, x_offset: pitch, y_offset: pitch },
+        },
+        positions: { plate: positions["plate.A1"], ...positions },
+      };
+    });
+    const rack = deck.labware[0];
+    const moveDeck = {
+      ...deck,
+      labware: [
+        {
+          ...rack,
+          positions: { ...rack.positions, slot2: { x: 20, y: 24, z: 10 } },
+        },
+        ...nestedPlates,
+        ...deck.labware.slice(2).map((item) => item.key === "tip_disposal"
+          ? { ...item, positions: { discard: { x: 320, y: 118, z: 38 } } }
+          : item),
+      ],
+    };
+    const targets = Array.from(getDeckMoveGroups(moveDeck).values()).flat();
+    const onSelect = vi.fn();
+    const props = { deck: moveDeck, instruments: null, gantryPosition: null };
+    const { container, rerender } = render(
+      <DeckVisualization {...props} moveTargets={targets} onSelectMoveTarget={onSelect} />,
+    );
+    const nodes = [...container.querySelectorAll("[data-move-target]")];
+    expect(nodes.filter((node) => node.getAttribute("data-move-target")?.startsWith("holder_384.plate."))).toHaveLength(384);
+    expect(nodes.filter((node) => node.getAttribute("data-move-target")?.startsWith("holder_96.plate."))).toHaveLength(96);
+    expect(nodes.every((node) => !node.hasAttribute("tabindex"))).toBe(true);
+
+    const a1 = container.querySelector('[data-move-target="holder_384.plate.A1"]')!;
+    const a2 = container.querySelector('[data-move-target="holder_384.plate.A2"]')!;
+    const spacing = Math.abs(Number(a2.getAttribute("cx")) - Number(a1.getAttribute("cx")));
+    expect(Number(a1.getAttribute("r")) + Number(a2.getAttribute("r"))).toBeLessThanOrEqual(spacing);
+
+    const clicked = [
+      "holder_384.plate.A1",
+      "holder_384.plate.P24",
+      "holder_96.plate.H12",
+      "rack_a.B2",
+      "rack_a.slot2",
+      "vial_holder.vial_1",
+      "tip_disposal.discard",
+    ];
+    for (const target of clicked) {
+      const marker = container.querySelector(`[data-move-target="${target}"]`);
+      expect(marker).toBeInTheDocument();
+      fireEvent.click(marker!);
+    }
+    expect(onSelect.mock.calls.map(([target]) => target)).toEqual(clicked);
+
+    // The co-located anchor can also be chosen through the target picker.
+    rerender(
+      <DeckVisualization
+        {...props}
+        moveTargets={targets}
+        selectedMoveTarget="holder_384.plate"
+      />,
+    );
+    expect(container.querySelector('[data-selected-move-target="holder_384.plate"]')).toBeInTheDocument();
+    expect(container.querySelector("[data-move-target]")).toBeNull();
+
+    rerender(<DeckVisualization {...props} />);
+    expect(container.querySelector("[data-move-target]")).toBeNull();
+    expect(container.querySelector("[data-selected-move-target]")).toBeNull();
+  });
+
+  it("uses the bare target for a standalone vial and merges duplicate well addresses", () => {
+    const position = { x: 20, y: 40, z: 18 };
+    const vial = {
+      key: "sample_vial",
+      config: {
+        type: "vial" as const, name: "Sample", model_name: "vial", height: 40, diameter: 16,
+        location: position, capacity_ul: 2000, working_volume_ul: 1500,
+      },
+      wells: null,
+      location: position,
+    };
+    const plate = { ...deck.labware[0], key: "plate_a", wells: { A1: position }, positions: { A1: position } };
+    expect(getDeckMoveGroups({ ...deck, labware: [vial, plate] })).toEqual(new Map([
+      ["sample_vial", [{ target: "sample_vial", position, label: "Location" }]],
+      ["plate_a", [{ target: "plate_a.A1", position, label: "A1" }]],
+    ]));
+  });
+
   it("renders tip racks, holders, and nested holder labware", () => {
     render(
       <DeckVisualization
@@ -430,5 +539,85 @@ describe("DeckVisualization", () => {
     expect(screen.getByText("Legacy Plate")).toBeInTheDocument();
     expect(screen.getByText("Legacy Vial")).toBeInTheDocument();
     expect(screen.getByTestId("deck-visualization").outerHTML).not.toContain("NaN");
+  });
+});
+
+
+describe("Deck Visualization move picker", () => {
+  it("filters naturally ordered positions by labware and reviews the exact clicked or chosen target", async () => {
+    const user = userEvent.setup();
+    const rack = deck.labware[0];
+    const holder = deck.labware[1];
+    const anchor = { x: 140, y: 120, z: 46 };
+    const firstWell = { ...anchor, z: 45 };
+    const savedDeck = {
+      ...deck,
+      labware: [
+        rack,
+        {
+          ...holder,
+          key: "holder_02",
+          positions: {
+            plate: anchor,
+            "plate.P24": { x: 160, y: 90, z: 45 },
+            "plate.A10": { x: 155, y: 120, z: 45 },
+            "plate.A2": { x: 145, y: 120, z: 45 },
+            "plate.A1": firstWell,
+          },
+        },
+      ],
+    };
+    const execute = vi.fn().mockResolvedValue(undefined);
+    const { container } = render(
+      <DeckVisualizationCard
+        mode="2D"
+        onModeChange={vi.fn()}
+        positionQuerySucceeded={false}
+        deck={savedDeck}
+        instruments={{ pipette: { type: "pipette", vendor: "opentrons", offset_x: 0, offset_y: 0 } }}
+        gantryPosition={null}
+        move={{ deck: savedDeck, blockedReason: null, pending: false, execute }}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Move to" }));
+    const labware = screen.getByRole("combobox", { name: "Labware" });
+    const position = screen.getByRole("combobox", { name: "Position" });
+    const review = screen.getByRole("button", { name: "Review move" });
+    const positionLabels = () => within(position).getAllByRole("option").map((option) => option.textContent);
+    expect(labware).toHaveValue("");
+    expect(position).toBeDisabled();
+
+    await user.selectOptions(labware, "holder_02.plate");
+    expect(positionLabels()).toEqual(["Select position", "A1", "A2", "A10", "Anchor", "P24"]);
+    labware.focus();
+    await user.tab();
+    expect(position).toHaveFocus();
+    await user.selectOptions(position, "holder_02.plate");
+    expect(container.querySelector('[data-selected-move-target="holder_02.plate"]')).toBeInTheDocument();
+
+    await user.selectOptions(labware, "rack_a");
+    expect(positionLabels()).toEqual(["Select position", "A1", "A2", "B1", "B2"]);
+    expect(position).toHaveValue("");
+    expect(review).toBeDisabled();
+    expect(container.querySelector("[data-selected-move-target]")).toBeNull();
+
+    const well = container.querySelector('[data-move-target="holder_02.plate.A1"]');
+    expect(well).toBeInTheDocument();
+    fireEvent.click(well!);
+    expect(labware).toHaveValue("holder_02.plate");
+    expect(position).toHaveValue("holder_02.plate.A1");
+    const dialog = () => within(screen.getByRole("alertdialog", { name: "Confirm deck move" }));
+    expect(dialog().getByText(/^Move pipette above holder_02\.plate\.A1 at travel height/)).toBeInTheDocument();
+    await user.click(dialog().getByRole("button", { name: "No" }));
+    expect(execute).not.toHaveBeenCalled();
+
+    await user.selectOptions(position, "holder_02.plate");
+    await user.click(review);
+    expect(dialog().getByText(/^Move pipette above holder_02\.plate at travel height/)).toBeInTheDocument();
+    await user.click(dialog().getByRole("button", { name: "Yes" }));
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ target: "holder_02.plate", position: anchor }),
+      "pipette",
+    );
   });
 });

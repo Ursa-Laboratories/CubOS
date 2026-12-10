@@ -167,6 +167,17 @@ export const gantryApi = {
       method: "POST",
       body: JSON.stringify({ x, y, z }),
     }),
+  moveToDeckTarget: (body: {
+    deck_filename: string;
+    gantry_filename: string;
+    target: string;
+    instrument: string;
+    expected_position: import("../types").Coordinate3D;
+  }) =>
+    request<import("../types").GantryPosition>("/gantry/move-to-deck-target", {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
   moveToBlocking: (x: number, y: number, z: number) =>
     request<import("../types").GantryPosition>("/gantry/move-to-blocking", {
       method: "POST",

@@ -17,6 +17,7 @@ interface Props {
   gantryFile: string | null;
   gantry: GantryResponse | null;
   isRunning?: boolean;
+  onCalibrationOpenChange?: (open: boolean) => void;
   onSaveCalibrated: (filename: string, config: GantryConfig) => Promise<void>;
   onSaveInstrumentOffsets?: (filename: string, config: GantryConfig) => Promise<void>;
 }
@@ -33,6 +34,7 @@ export default function GantryPositionWidget({
   gantryFile,
   gantry,
   isRunning = false,
+  onCalibrationOpenChange,
   onSaveCalibrated,
   onSaveInstrumentOffsets,
 }: Props) {
@@ -44,6 +46,7 @@ export default function GantryPositionWidget({
   const [offsetCalibrationOpen, setOffsetCalibrationOpen] = useState(false);
   const [calibrationModeOpen, setCalibrationModeOpen] = useState(false);
   const anyCalibrationOpen = calibrationModeOpen || calibrationOpen || offsetCalibrationOpen;
+  useEffect(() => onCalibrationOpenChange?.(anyCalibrationOpen), [anyCalibrationOpen, onCalibrationOpenChange]);
   const [xyStep, setXyStep] = useState<XYJogStep>(0.5);
   const [zStep, setZStep] = useState<ZJogStep>(0.5);
   const [moveX, setMoveX] = useState("0");
@@ -762,6 +765,11 @@ export default function GantryPositionWidget({
 
       {advancedOpen && (
         <div style={advancedPanelStyle}>
+          {position?.calibration_warning && (
+            <div role="status" style={advancedErrorStyle}>
+              {position.calibration_warning}
+            </div>
+          )}
           <div style={advancedGridStyle}>
             <button onClick={readGrblSettings} disabled={advancedDisabled} style={buttonStateStyle(btnStyle, advancedDisabled)}>
               Read GRBL Settings

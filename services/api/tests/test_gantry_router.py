@@ -114,6 +114,10 @@ class FakeSession:
         self.calls.append(("move_to_blocking", kwargs))
         return self.snapshot
 
+    def move_to_deck_target(self, **kwargs):
+        self.calls.append(("move_to_deck_target", kwargs))
+        return self.snapshot
+
     def jog_blocking(self, **kwargs):
         self.calls.append(("jog_blocking", kwargs))
         return self.snapshot
@@ -255,6 +259,140 @@ def test_home_endpoint_delegates_to_gantry_session(monkeypatch):
 
     assert response.status_code == 200
     assert ("home", None) in session.calls
+
+
+def test_move_to_deck_target_resolves_saved_configs_and_delegates(monkeypatch, tmp_path):
+    config_dir = tmp_path / "configs"
+    deck_dir = config_dir / "deck"
+    gantry_dir = config_dir / "gantry"
+    deck_dir.mkdir(parents=True)
+    gantry_dir.mkdir()
+    deck_path = deck_dir / "deck.yaml"
+    deck_path.write_text("labware: {}\n", encoding="utf-8")
+    (gantry_dir / "gantry.yaml").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(get_settings(), "config_dir", config_dir)
+    session = FakeSession()
+    monkeypatch.setattr(gantry_router, "_session", session)
+
+    response = api_request(
+        create_app(),
+        "POST",
+        "/api/v1/gantry/move-to-deck-target",
+        json={
+            "deck_filename": "deck.yaml",
+            "gantry_filename": "gantry.yaml",
+            "target": "plate.A1",
+            "instrument": "pipette",
+            "expected_position": {"x": 10.0, "y": 20.0, "z": 30.0},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["x"] == session.snapshot.x
+    call = next(args for name, args in session.calls if name == "move_to_deck_target")
+    assert call["deck_path"] == deck_path
+    assert call["target"] == "plate.A1"
+    assert call["instrument"] == "pipette"
+    assert call["expected_gantry_filename"] == "gantry.yaml"
+    assert call["expected_position"] == {"x": 10.0, "y": 20.0, "z": 30.0}
+
+
+@pytest.mark.parametrize("field", ["deck_filename", "gantry_filename"])
+def test_move_to_deck_target_rejects_unsafe_config_filenames(monkeypatch, field):
+    session = FakeSession()
+    monkeypatch.setattr(gantry_router, "_session", session)
+    payload = {
+        "deck_filename": "deck.yaml",
+        "gantry_filename": "gantry.yaml",
+        "target": "plate.A1",
+        "instrument": "pipette",
+        "expected_position": {"x": 10.0, "y": 20.0, "z": 30.0},
+    }
+    payload[field] = "../outside.yaml"
+
+    response = api_request(
+        create_app(), "POST", "/api/v1/gantry/move-to-deck-target", json=payload
+    )
+
+    assert response.status_code == 400
+    assert "Invalid filename" in response.text
+    assert not any(name == "move_to_deck_target" for name, _ in session.calls)
+
+
+def test_move_to_deck_target_rejects_missing_deck(monkeypatch, tmp_path):
+    config_dir = tmp_path / "configs"
+    (config_dir / "gantry").mkdir(parents=True)
+    (config_dir / "gantry" / "gantry.yaml").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(get_settings(), "config_dir", config_dir)
+    session = FakeSession()
+    monkeypatch.setattr(gantry_router, "_session", session)
+
+    response = api_request(
+        create_app(),
+        "POST",
+        "/api/v1/gantry/move-to-deck-target",
+        json={
+            "deck_filename": "missing.yaml",
+            "gantry_filename": "gantry.yaml",
+            "target": "plate.A1",
+            "instrument": "pipette",
+            "expected_position": {"x": 10.0, "y": 20.0, "z": 30.0},
+        },
+    )
+
+    assert response.status_code == 404
+    assert "Config not found" in response.text
+
+
+def test_move_to_deck_target_rejects_active_run(monkeypatch, tmp_path):
+    config_dir = tmp_path / "configs"
+    (config_dir / "deck").mkdir(parents=True)
+    (config_dir / "gantry").mkdir()
+    (config_dir / "deck" / "deck.yaml").write_text("labware: {}\n", encoding="utf-8")
+    (config_dir / "gantry" / "gantry.yaml").write_text("{}\n", encoding="utf-8")
+    monkeypatch.setattr(get_settings(), "config_dir", config_dir)
+    session = FakeSession()
+    monkeypatch.setattr(gantry_router, "_session", session)
+    gantry_router.begin_run(campaign_id=1)
+    try:
+        response = api_request(
+            create_app(),
+            "POST",
+            "/api/v1/gantry/move-to-deck-target",
+            json={
+                "deck_filename": "deck.yaml",
+                "gantry_filename": "gantry.yaml",
+                "target": "plate.A1",
+                "instrument": "pipette",
+                "expected_position": {"x": 10.0, "y": 20.0, "z": 30.0},
+            },
+        )
+    finally:
+        gantry_router.end_run()
+
+    assert response.status_code == 409
+    assert not any(name == "move_to_deck_target" for name, _ in session.calls)
+
+
+def test_move_to_deck_target_rejects_invalid_request(monkeypatch):
+    session = FakeSession()
+    monkeypatch.setattr(gantry_router, "_session", session)
+
+    response = api_request(
+        create_app(),
+        "POST",
+        "/api/v1/gantry/move-to-deck-target",
+        json={
+            "deck_filename": "deck.yaml",
+            "gantry_filename": "gantry.yaml",
+            "target": "",
+            "instrument": "pipette",
+            "expected_position": {"x": 10.0, "y": 20.0, "z": 30.0},
+        },
+    )
+
+    assert response.status_code == 422
+    assert not any(name == "move_to_deck_target" for name, _ in session.calls)
 
 
 def test_connected_position_delegates_to_session(monkeypatch):
