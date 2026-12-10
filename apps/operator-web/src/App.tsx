@@ -794,6 +794,7 @@ export default function App() {
   const loadedGantry = gantryQuery.isSuccess ? gantryQuery.data : null;
   const loadedDeck = deckQuery.isSuccess ? deckQuery.data : null;
   const movePosition = gantryPosition.isSuccess ? gantryPosition.data : null;
+  const calibrationWarning = movePosition?.calibration_warning ?? null;
   const deckMoveBlocked =
     browseLoading || browseDialog ? "Finish choosing the config directory."
     : !deckFile || !gantryFile || !loadedDeck || !loadedGantry ? "Load a saved deck and gantry."
@@ -802,9 +803,12 @@ export default function App() {
     : !runStatus.isSuccess ? "Waiting for protocol status."
     : !movePosition?.connected ? "Connect the gantry."
     : calibrationOpen || movePosition.calibration_active ? "Finish calibration before moving."
-    : movePosition.calibration_warning || (
+    : calibrationWarning || (
       !isVerifiedIdle(movePosition) ? "Wait for the gantry to be idle with a known position." : null
     );
+  const calibrationBlockHint = calibrationWarning && deckMoveBlocked === calibrationWarning
+    ? "Check the gantry profile in Advanced."
+    : undefined;
 
   const moveToDeckTarget = async ({ target, position }: DeckMoveTarget, instrument: string) => {
     if (
@@ -836,6 +840,7 @@ export default function App() {
       move={activeView === "Visualize" ? {
         deck: loadedDeck,
         blockedReason: deckMoveBlocked,
+        blockedHint: calibrationBlockHint,
         pending: deckMovePending,
         execute: moveToDeckTarget,
       } : undefined}

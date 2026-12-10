@@ -588,7 +588,10 @@ describe("Visualize deck moves", () => {
     expect(within(dialog).getByText(/^Move pipette_2 above plate_1.A2 at travel height/)).toBeInTheDocument();
   });
 
-  it("disables another move while the request is pending and surfaces a rejection", async () => {
+  it.each([
+    ["The target is outside the working volume.", "The target is outside the working volume."],
+    ["Calibration needed: controller travel differs. $132: expected 81, got 71.6", "Move blocked. Check the gantry profile in Advanced."],
+  ])("disables another move while pending and reports %s", async (detail, expected) => {
     const user = userEvent.setup();
     let resolveMove!: (response: Response) => void;
     const response = new Promise<Response>((resolve) => { resolveMove = resolve; });
@@ -606,22 +609,29 @@ describe("Visualize deck moves", () => {
     expect(screen.getByRole("button", { name: "3D" })).toBeDisabled();
     expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(1);
 
-    resolveMove(new Response(JSON.stringify({ detail: "The target is outside the working volume." }), { status: 409 }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The target is outside the working volume.");
+    resolveMove(new Response(JSON.stringify({ detail }), { status: 409 }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
     expect(review).toBeEnabled();
   });
 
   it.each<{ reason: string; options: FetchMockOptions; connect?: boolean }>([
     { reason: "Connect the gantry.", options: {}, connect: false },
     { reason: "Finish calibration before moving.", options: { gantryPosition: { calibration_active: true } } },
-    { reason: "Restore soft limits before moving.", options: { calibrationWarning: "Restore soft limits before moving." } },
+    { reason: "Check the gantry profile in Advanced.", options: { calibrationWarning: "Calibration needed: connected, but controller GRBL settings differ from the selected gantry YAML. Run calibration again before trusting coordinates or running protocols. $130: expected 406.879, got 407; $131: expected 400.73, got 401.5; $132: expected 81, got 71.6" } },
     { reason: "Wait for the protocol to finish.", options: { runStatus: () => ({ active: true, protocol_file: "move.yaml" }) } },
   ])("blocks move when the operator must act: $reason", async ({ reason, options, connect }) => {
     const user = userEvent.setup();
     const fetchMock = installFetchMock(createState(), options);
     await openVisualize(user, connect);
     await user.click(screen.getByRole("button", { name: "Move to" }));
-    expect(await screen.findByText(reason)).toBeInTheDocument();
+    if (options.calibrationWarning) {
+      await waitFor(() => expect(screen.queryByText(options.calibrationWarning!)).not.toBeInTheDocument());
+      expect(screen.getByRole("combobox", { name: "Instrument" })).toHaveAttribute("title", reason);
+      await user.click(screen.getByRole("button", { name: "Advanced" }));
+      expect(await screen.findByText(options.calibrationWarning)).toBeInTheDocument();
+    } else {
+      expect(await screen.findByText(reason)).toBeInTheDocument();
+    }
     expect(screen.getByRole("combobox", { name: "Position" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Review move" })).toBeDisabled();
     expect(fetchMock.mock.calls.filter(([url]) => url === path)).toHaveLength(0);

@@ -765,6 +765,11 @@ export default function GantryPositionWidget({
 
       {advancedOpen && (
         <div style={advancedPanelStyle}>
+          {position?.calibration_warning && (
+            <div role="status" style={advancedErrorStyle}>
+              {position.calibration_warning}
+            </div>
+          )}
           <div style={advancedGridStyle}>
             <button onClick={readGrblSettings} disabled={advancedDisabled} style={buttonStateStyle(btnStyle, advancedDisabled)}>
               Read GRBL Settings

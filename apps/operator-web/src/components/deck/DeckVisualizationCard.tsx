@@ -22,6 +22,7 @@ interface Props extends ComponentProps<typeof DeckVisualization> {
   move?: {
     deck: Props["deck"];
     blockedReason: string | null;
+    blockedHint?: string;
     pending: boolean;
     execute: (target: DeckMoveTarget, instrument: string) => Promise<void>;
   };
@@ -77,6 +78,7 @@ export default function DeckVisualizationCard({
   const blockedReason = move?.blockedReason ?? (
     !targets.length ? "No deck positions available." : !instrumentNames.length ? "No instruments configured." : null
   );
+  const blockedReasonLabel = move?.blockedHint ?? blockedReason;
   const moveEnabled = showMoveControls && moveMode && !blockedReason && !move?.pending;
 
   if (confirmation && (
@@ -110,7 +112,10 @@ export default function DeckVisualizationCard({
       setMessage({ error: false, text: `Move complete above ${selectedTarget}.` });
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      setMessage({ error: true, text: detail });
+      const text = /^Calibration (needed|status unknown):/i.test(detail)
+        ? "Move blocked. Check the gantry profile in Advanced."
+        : detail;
+      setMessage({ error: true, text });
     }
   };
 
@@ -171,6 +176,7 @@ export default function DeckVisualizationCard({
               <select
                 value={selectedInstrument}
                 disabled={!moveEnabled}
+                title={!moveEnabled ? (blockedReasonLabel ?? undefined) : undefined}
                 onChange={(event) => {
                   setInstrument(event.target.value);
                   setMessage(null);
@@ -185,6 +191,7 @@ export default function DeckVisualizationCard({
               <select
                 value={selectedTarget}
                 disabled={!moveEnabled || !selectedInstrument}
+                title={!moveEnabled ? (blockedReasonLabel ?? undefined) : undefined}
                 onChange={(event) => {
                   setTarget(event.target.value);
                   setMessage(null);
@@ -198,13 +205,16 @@ export default function DeckVisualizationCard({
               type="button"
               style={btn.primary}
               disabled={!moveEnabled || !selectedTarget || !selectedInstrument}
+              title={!moveEnabled ? (blockedReasonLabel ?? undefined) : undefined}
               onClick={() => reviewMove(selectedTarget)}
             >
               Review move
             </button>
           </div>
           {move?.pending ? <div role="status" className="deck-visualization-card__move-notice">Moving…</div>
-            : blockedReason && <div role="status" className="deck-visualization-card__move-notice">{blockedReason}</div>}
+            : blockedReason && !move?.blockedHint && (
+              <div role="status" className="deck-visualization-card__move-notice">{blockedReason}</div>
+            )}
           {!blockedReason && !selectedInstrument && (
             <div role="status" className="deck-visualization-card__move-notice">Select an instrument to choose a position.</div>
           )}
