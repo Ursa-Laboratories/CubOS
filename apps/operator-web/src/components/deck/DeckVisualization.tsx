@@ -8,6 +8,7 @@ import type {
   LabwareResponse,
 } from "../../types";
 import { getSvgViewport, machineToSvg } from "../../utils/coordinates";
+import type { DeckMoveTarget } from "../../utils/deckMoveTargets";
 import { color as themeColor, font as themeFont, viz as themeViz } from "../../theme";
 import GantryMarker from "./GantryMarker";
 import HolderRenderer from "./HolderRenderer";
@@ -23,11 +24,17 @@ interface Props {
   machineXRange?: [number, number];
   machineYRange?: [number, number];
   yAxisMotion?: "head" | "bed";
+  moveTargets?: readonly DeckMoveTarget[];
+  selectedMoveTarget?: string;
+  onSelectMoveTarget?: (target: string) => void;
 }
 
 const SVG_W = 600;
 const SVG_H = 420;
 const VISUAL_MARGIN_MM = 10;
+const MAX_TARGET_HIT_RADIUS = 12;
+const TARGET_BIN_SIZE = MAX_TARGET_HIT_RADIUS * 2;
+const NO_MOVE_TARGETS: readonly DeckMoveTarget[] = [];
 
 type Bounds2D = {
   minX: number;
@@ -97,14 +104,118 @@ function CoordinateGrid({
   return <g>{lines}</g>;
 }
 
+interface TargetCenter {
+  targets: string[];
+  sx: number;
+  sy: number;
+  hitRadius: number;
+}
+
+function limitTargetHitRadii(centers: TargetCenter[]) {
+  const bins = new Map<string, TargetCenter[]>();
+  for (const center of centers) {
+    const col = Math.floor(center.sx / TARGET_BIN_SIZE);
+    const row = Math.floor(center.sy / TARGET_BIN_SIZE);
+    // Only centers within two hit radii can overlap.
+    for (let y = row - 1; y <= row + 1; y += 1) {
+      for (let x = col - 1; x <= col + 1; x += 1) {
+        for (const neighbor of bins.get(`${x},${y}`) ?? []) {
+          const halfDistance = Math.hypot(center.sx - neighbor.sx, center.sy - neighbor.sy) / 2;
+          center.hitRadius = Math.min(center.hitRadius, halfDistance);
+          neighbor.hitRadius = Math.min(neighbor.hitRadius, halfDistance);
+        }
+      }
+    }
+    const key = `${col},${row}`;
+    const bin = bins.get(key);
+    if (bin) bin.push(center);
+    else bins.set(key, [center]);
+  }
+}
+
+function MoveTargetOverlay({
+  targets,
+  selectedTarget,
+  onSelect,
+  xMin,
+  xMax,
+  yMin,
+  yMax,
+}: {
+  targets: readonly DeckMoveTarget[];
+  selectedTarget: string | undefined;
+  onSelect?: (target: string) => void;
+  xMin: number;
+  xMax: number;
+  yMin: number;
+  yMax: number;
+}) {
+  const markers = React.useMemo(() => {
+    const byCenter = new Map<string, TargetCenter>();
+    for (const { target, position } of targets) {
+      const { sx, sy } = machineToSvg(position.x, position.y, SVG_W, SVG_H, [xMin, xMax], [yMin, yMax]);
+      const key = `${sx},${sy}`;
+      const existing = byCenter.get(key);
+      if (existing) existing.targets.push(target);
+      else byCenter.set(key, { targets: [target], sx, sy, hitRadius: MAX_TARGET_HIT_RADIUS });
+    }
+
+    const centers = [...byCenter.values()];
+    limitTargetHitRadii(centers);
+    return centers.map(({ targets: coincidentTargets, sx, sy, hitRadius }) => {
+      // Prefer a well to its coincident plate anchor. The picker exposes both.
+      const [target] = [...coincidentTargets].sort((a, b) => b.split(".").length - a.split(".").length);
+      return { target, coincidentTargets, sx, sy, hitRadius };
+    });
+  }, [targets, xMin, xMax, yMin, yMax]);
+
+  const selected = markers.find((marker) => selectedTarget && marker.coincidentTargets.includes(selectedTarget));
+
+  return (
+    <g aria-hidden="true">
+      {onSelect && markers.map(({ target, sx, sy, hitRadius }) => (
+        <g key={target}>
+          <circle cx={sx} cy={sy} r={Math.min(2, hitRadius * 0.72)} fill={themeColor.accent} pointerEvents="none" />
+          <circle
+            cx={sx}
+            cy={sy}
+            r={hitRadius}
+            fill="transparent"
+            data-move-target={target}
+            style={{ cursor: "pointer" }}
+            onClick={() => onSelect(target)}
+          >
+            <title>{target}</title>
+          </circle>
+        </g>
+      ))}
+      {selected && (
+        <circle
+          data-selected-move-target={selectedTarget}
+          cx={selected.sx}
+          cy={selected.sy}
+          r={Math.min(8, selected.hitRadius + 2.5)}
+          fill={themeColor.accentTint}
+          stroke={themeColor.accent}
+          strokeWidth={2}
+          pointerEvents="none"
+        />
+      )}
+    </g>
+  );
+}
+
 export default function DeckVisualization({
   deck,
   instruments,
   gantryPosition,
   machineXRange = [0, 300],
   machineYRange = [0, 200],
+  moveTargets = NO_MOVE_TARGETS,
+  selectedMoveTarget,
+  onSelectMoveTarget,
 }: Props) {
-  const visualBounds = getVisualizationBounds(deck, instruments, machineXRange, machineYRange);
+  const visualBounds = getVisualizationBounds(deck, instruments, machineXRange, machineYRange, moveTargets);
   const visualXRange: [number, number] = [visualBounds.minX, visualBounds.maxX];
   const visualYRange: [number, number] = [visualBounds.minY, visualBounds.maxY];
 
@@ -321,6 +432,18 @@ export default function DeckVisualization({
           machineYRange={visualYRange}
         />
       )}
+
+      {moveTargets.length > 0 && (
+        <MoveTargetOverlay
+          targets={moveTargets}
+          selectedTarget={selectedMoveTarget}
+          onSelect={onSelectMoveTarget}
+          xMin={visualBounds.minX}
+          xMax={visualBounds.maxX}
+          yMin={visualBounds.minY}
+          yMax={visualBounds.maxY}
+        />
+      )}
     </svg>
   );
 }
@@ -330,6 +453,7 @@ function getVisualizationBounds(
   instruments: Record<string, InstrumentConfig> | null,
   machineXRange: [number, number],
   machineYRange: [number, number],
+  moveTargets: readonly DeckMoveTarget[],
 ): Bounds2D {
   const bounds: Bounds2D = {
     minX: machineXRange[0],
@@ -340,6 +464,10 @@ function getVisualizationBounds(
 
   for (const item of deck?.labware ?? []) {
     expandForLabware(bounds, item);
+  }
+
+  for (const { position } of moveTargets) {
+    expandPoint(bounds, position.x, position.y, 0);
   }
 
   if (instruments) {

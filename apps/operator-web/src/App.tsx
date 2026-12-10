@@ -4,6 +4,7 @@ import AppLayout from "./components/layout/AppLayout";
 import DeckVisualizationCard from "./components/deck/DeckVisualizationCard";
 import type { DeckViewMode } from "./components/deck/DeckVisualizationCard";
 import GantryPositionWidget from "./components/gantry/GantryPositionWidget";
+import { isVerifiedIdle } from "./components/gantry/gantryAlarm";
 import EditorTabs from "./components/editor/EditorTabs";
 import DeckEditor from "./components/editor/DeckEditor";
 import GantryEditor from "./components/editor/GantryEditor";
@@ -33,6 +34,7 @@ import { useExperimentData } from "./hooks/useExperimentData";
 import { useFluidStates } from "./hooks/useFluidState";
 import { buildSeedFluids, validateSeedRows } from "./utils/fluidSeeds";
 import { loadWorkspaceState, saveWorkspaceState } from "./utils/workspaceState";
+import type { DeckMoveTarget } from "./utils/deckMoveTargets";
 import type {
   DeckResponse,
   WellPosition,
@@ -105,6 +107,9 @@ export default function App() {
   const qc = useQueryClient();
   const [activeView, setActiveView] = useState<"Workflow" | "Run" | "Visualize" | "State" | "Results">("Workflow");
   const [deckViewMode, setDeckViewMode] = useState<DeckViewMode>("2D");
+  const [deckMovePending, setDeckMovePending] = useState(false);
+  const deckMoveInFlight = useRef(false);
+  const [calibrationOpen, setCalibrationOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("Gantry");
   const [uiTheme, setUiTheme] = useState<"light" | "dark">(() => (document.documentElement.dataset.theme === "light" ? "light" : "dark"));
   const [configDir, setConfigDir] = useState<string | null>(null);
@@ -786,8 +791,54 @@ export default function App() {
     </>
   );
 
+  const loadedGantry = gantryQuery.isSuccess ? gantryQuery.data : null;
+  const loadedDeck = deckQuery.isSuccess ? deckQuery.data : null;
+  const movePosition = gantryPosition.isSuccess ? gantryPosition.data : null;
+  const deckMoveBlocked =
+    browseLoading || browseDialog ? "Finish choosing the config directory."
+    : !deckFile || !gantryFile || !loadedDeck || !loadedGantry ? "Load a saved deck and gantry."
+    : deckDirty || gantryDirty || saveDeck.isPending || saveGantry.isPending ? "Save the deck and gantry changes first."
+    : protocolRunActive ? "Wait for the protocol to finish."
+    : !runStatus.isSuccess ? "Waiting for protocol status."
+    : !movePosition?.connected ? "Connect the gantry."
+    : calibrationOpen || movePosition.calibration_active ? "Finish calibration before moving."
+    : movePosition.calibration_warning || (
+      !isVerifiedIdle(movePosition) ? "Wait for the gantry to be idle with a known position." : null
+    );
+
+  const moveToDeckTarget = async ({ target, position }: DeckMoveTarget, instrument: string) => {
+    if (
+      activeView !== "Visualize" || deckViewMode !== "2D" || deckMoveBlocked ||
+      deckMoveInFlight.current || !deckFile || !gantryFile
+    ) {
+      throw new Error("Move is unavailable. Review the current gantry and deck before trying again.");
+    }
+    deckMoveInFlight.current = true;
+    setDeckMovePending(true);
+    try {
+      await gantryApi.moveToDeckTarget({
+        deck_filename: deckFile,
+        gantry_filename: gantryFile,
+        target,
+        instrument,
+        expected_position: position,
+      });
+    } finally {
+      deckMoveInFlight.current = false;
+      setDeckMovePending(false);
+      void gantryPosition.refetch();
+    }
+  };
+
   const deckVisualization = (
     <DeckVisualizationCard
+      key={activeView === "Visualize" ? JSON.stringify([configDir, deckFile, gantryFile]) : undefined}
+      move={activeView === "Visualize" ? {
+        deck: loadedDeck,
+        blockedReason: deckMoveBlocked,
+        pending: deckMovePending,
+        execute: moveToDeckTarget,
+      } : undefined}
       mode={deckViewMode}
       onModeChange={setDeckViewMode}
       deck={displayDeck}
@@ -1032,6 +1083,7 @@ export default function App() {
         gantryFile={displayGantry ? gantryFile : null}
         gantry={displayGantry}
         isRunning={protocolRunActive}
+        onCalibrationOpenChange={setCalibrationOpen}
         onSaveInstrumentOffsets={async (filename, body) => {
           await saveGantry.mutateAsync({ filename, body });
         }}

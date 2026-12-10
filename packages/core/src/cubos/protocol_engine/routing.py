@@ -378,6 +378,14 @@ class RoutingSession:
             self._preview_consumed = set(consumed)
         return prepared
 
+    def plan_deck_hover(self, start: Point3D, end: Point3D, instrument: str) -> MotionPlan:
+        """Plan an unengaged deck approach with no allowance for fixture contact."""
+        return self._approach(
+            start, end, instrument, ToolState(),
+            previous_target=None, previous_instrument=None,
+            command="move", phase="transit", consumed=set(),
+        )
+
     def _plan_move(
         self,
         current: Point3D,

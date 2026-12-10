@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any, Mapping
 
 import yaml
 from pydantic import ValidationError
@@ -76,6 +77,11 @@ def load_gantry_from_yaml(path: str | Path) -> GantryConfig:
     if raw is None:
         raw = {}
 
+    return parse_gantry_config(raw)
+
+
+def parse_gantry_config(raw: Mapping[str, Any]) -> GantryConfig:
+    """Validate machine configuration already loaded from YAML."""
     schema = GantryYamlSchema.model_validate(raw)
 
     expected_grbl = normalize_expected_grbl_settings(schema.grbl_settings)

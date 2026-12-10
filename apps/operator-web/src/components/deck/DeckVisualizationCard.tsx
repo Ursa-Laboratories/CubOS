@@ -1,7 +1,9 @@
-import { Component, lazy, Suspense } from "react";
+import { Component, lazy, Suspense, useMemo, useState } from "react";
 import type { ComponentProps, ReactNode } from "react";
-import { panelTitle } from "../../theme";
+import { btn, panelTitle } from "../../theme";
 import type { Coordinate3D, GantryConfig, GantryPosition } from "../../types";
+import { getDeckMoveTargets, type DeckMoveTarget } from "../../utils/deckMoveTargets";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import DeckVisualization from "./DeckVisualization";
 import "./DeckVisualizationCard.css";
 
@@ -17,6 +19,12 @@ interface Props extends ComponentProps<typeof DeckVisualization> {
   machineZRange?: [number, number];
   originPolicy?: GantryConfig["origin_policy"];
   gantryType?: GantryConfig["gantry_type"];
+  move?: {
+    deck: Props["deck"];
+    blockedReason: string | null;
+    pending: boolean;
+    execute: (target: DeckMoveTarget, instrument: string) => Promise<void>;
+  };
 }
 
 function liveWorkPosition(position: GantryPosition | null): Coordinate3D | null {
@@ -45,29 +53,177 @@ export default function DeckVisualizationCard({
   machineZRange,
   originPolicy,
   gantryType,
+  move,
   ...deckProps
 }: Props) {
+  const [moveMode, setMoveMode] = useState(false);
+  const [target, setTarget] = useState("");
+  const [instrument, setInstrument] = useState("");
+  const [confirmation, setConfirmation] = useState<{
+    deck: Props["deck"];
+    instruments: Props["instruments"];
+    target: DeckMoveTarget;
+    instrument: string;
+  } | null>(null);
+  const [message, setMessage] = useState<{ error: boolean; text: string } | null>(null);
+  const { instruments } = deckProps;
+  const moveDeck = move?.deck ?? null;
+  const targets = useMemo(() => getDeckMoveTargets(moveDeck), [moveDeck]);
+  const instrumentNames = Object.keys(instruments ?? {});
+  const showMoveControls = !!move && mode === "2D";
+  const selectedTarget = targets.some((entry) => entry.target === target) ? target : "";
+  const selectedInstrument = instrumentNames.length === 1 ? instrumentNames[0]
+    : instrumentNames.includes(instrument) ? instrument : "";
+  const blockedReason = move?.blockedReason ?? (
+    !targets.length ? "No deck positions available." : !instrumentNames.length ? "No instruments configured." : null
+  );
+  const moveEnabled = showMoveControls && moveMode && !blockedReason && !move?.pending;
+
+  if (confirmation && (
+    !moveEnabled || confirmation.target.target !== selectedTarget || confirmation.instrument !== selectedInstrument ||
+    confirmation.deck !== moveDeck || confirmation.instruments !== instruments
+  )) {
+    setConfirmation(null);
+  }
+
+  const resetSelection = () => {
+    setTarget("");
+    setInstrument("");
+    setConfirmation(null);
+    setMessage(null);
+  };
+
+  const reviewMove = (nextTarget: string) => {
+    const entry = targets.find(({ target: name }) => name === nextTarget);
+    if (!moveEnabled || !entry || !selectedInstrument) return;
+    setTarget(nextTarget);
+    setMessage(null);
+    setConfirmation({ deck: moveDeck, instruments, target: entry, instrument: selectedInstrument });
+  };
+
+  const executeMove = async () => {
+    if (!move || !moveEnabled || !confirmation || !selectedTarget || !selectedInstrument) return;
+    setConfirmation(null);
+    setMessage(null);
+    try {
+      await move.execute(confirmation.target, confirmation.instrument);
+      setMessage({ error: false, text: `Move complete above ${selectedTarget}.` });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      setMessage({ error: true, text: detail });
+    }
+  };
+
   return (
     <div
       className="deck-visualization-card"
       onKeyDown={(event) => {
         // Key releases still reach Gantry Control to stop any held jog.
-        if (mode === "3D" && JOG_KEYS.has(event.key)) event.stopPropagation();
+        if ((mode === "3D" || moveMode) && JOG_KEYS.has(event.key)) event.stopPropagation();
       }}
     >
       <div className="deck-visualization-card__header">
         <h3 style={{ ...panelTitle, margin: 0 }}>Deck Visualization</h3>
+        {showMoveControls && (
+          <div className="deck-visualization-card__toggle" role="group" aria-label="Deck interaction">
+            {[false, true].map((selectMove) => (
+              <button
+                key={String(selectMove)}
+                type="button"
+                aria-pressed={moveMode === selectMove}
+                disabled={move?.pending}
+                onClick={() => {
+                  if (selectMove === moveMode) return;
+                  setMoveMode(selectMove);
+                  resetSelection();
+                }}
+              >
+                {selectMove ? "Move to" : "View"}
+              </button>
+            ))}
+          </div>
+        )}
         <div className="deck-visualization-card__toggle" role="group" aria-label="Deck view">
           {(["2D", "3D"] as const).map((view) => (
-            <button key={view} type="button" aria-pressed={mode === view} onClick={() => onModeChange(view)}>
+            <button
+              key={view}
+              type="button"
+              aria-pressed={mode === view}
+              disabled={move?.pending}
+              onClick={() => {
+                if (view !== mode) {
+                  setMoveMode(false);
+                  resetSelection();
+                  onModeChange(view);
+                }
+              }}
+            >
               {view}
             </button>
           ))}
         </div>
       </div>
+      {showMoveControls && moveMode && (
+        <>
+          <div className="deck-visualization-card__move">
+            <label>
+              Instrument
+              <select
+                value={selectedInstrument}
+                disabled={!moveEnabled}
+                onChange={(event) => {
+                  setInstrument(event.target.value);
+                  setMessage(null);
+                }}
+              >
+                {instrumentNames.length !== 1 && <option value="">Select instrument</option>}
+                {instrumentNames.map((name) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            <label>
+              Position
+              <select
+                value={selectedTarget}
+                disabled={!moveEnabled || !selectedInstrument}
+                onChange={(event) => {
+                  setTarget(event.target.value);
+                  setMessage(null);
+                }}
+              >
+                <option value="">Select position</option>
+                {targets.map(({ target: name }) => <option key={name}>{name}</option>)}
+              </select>
+            </label>
+            <button
+              type="button"
+              style={btn.primary}
+              disabled={!moveEnabled || !selectedTarget || !selectedInstrument}
+              onClick={() => reviewMove(selectedTarget)}
+            >
+              Review move
+            </button>
+          </div>
+          {move?.pending ? <div role="status" className="deck-visualization-card__move-notice">Moving…</div>
+            : blockedReason && <div role="status" className="deck-visualization-card__move-notice">{blockedReason}</div>}
+          {!blockedReason && !selectedInstrument && (
+            <div role="status" className="deck-visualization-card__move-notice">Select an instrument to choose a position.</div>
+          )}
+          {message && (
+            <div role={message.error ? "alert" : "status"} className="deck-visualization-card__move-notice">
+              {message.text}
+            </div>
+          )}
+        </>
+      )}
       <div className="deck-visualization-card__viewport">
         {mode === "2D" ? (
-          <DeckVisualization {...deckProps} />
+          <DeckVisualization
+            {...deckProps}
+            deck={showMoveControls && moveMode && !move?.blockedReason ? moveDeck : deckProps.deck}
+            moveTargets={showMoveControls && moveMode && !move?.blockedReason ? targets : undefined}
+            selectedMoveTarget={selectedTarget}
+            onSelectMoveTarget={moveEnabled && selectedInstrument && !confirmation ? reviewMove : undefined}
+          />
         ) : (
           <DeckSceneBoundary fallback={(
             <div className="deck-visualization-card__fallback">
@@ -88,6 +244,17 @@ export default function DeckVisualizationCard({
           </DeckSceneBoundary>
         )}
       </div>
+      {confirmation && moveEnabled && (
+        <ConfirmDialog
+          title="Confirm deck move"
+          message={`Move ${selectedInstrument} above ${selectedTarget} at travel height? Check that the gantry path is clear.`}
+          cancelLabel="No"
+          confirmLabel="Yes"
+          initialFocus="cancel"
+          onCancel={() => setConfirmation(null)}
+          onConfirm={() => void executeMove()}
+        />
+      )}
     </div>
   );
 }
