@@ -732,8 +732,10 @@ export default function CalibrationWizard({
       calibrated.cnc.safe_z = finalized.safe_z;
       finalizedConfig.current = calibrated;
     }
+    // Saving a new profile reconnects the gantry and invalidates pending jogs.
+    const lifetime = autoRecovery.lifetime;
     await onSaveCalibrated(normalizedOutput, structuredClone(finalizedConfig.current));
-    assertGeneration(generation);
+    if (!autoRecovery.active || autoRecovery.lifetime !== lifetime) return;
     autoRecovery.end();
     onClose();
   });

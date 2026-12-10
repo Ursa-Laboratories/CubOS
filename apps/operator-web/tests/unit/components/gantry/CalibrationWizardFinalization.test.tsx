@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import CalibrationWizard from "../../../../src/components/gantry/CalibrationWizard";
@@ -28,7 +28,12 @@ function fixture(policy: "deck_origin" | "home_origin", multi: boolean) {
   };
   return {config,result};
 }
-async function setup(policy: "deck_origin" | "home_origin", multi: boolean, change?: (result: FinalizeOriginResponse) => void) {
+async function setup(
+  policy: "deck_origin" | "home_origin",
+  multi: boolean,
+  change?: (result: FinalizeOriginResponse) => void,
+  onClose: () => void = () => undefined,
+) {
   const user = userEvent.setup();
   const {config} = fixture(policy,multi);
   const {result} = fixture("deck_origin",multi);
@@ -53,7 +58,7 @@ async function setup(policy: "deck_origin" | "home_origin", multi: boolean, chan
     return new Response(JSON.stringify(body),{status:200,headers:{"Content-Type":"application/json"}});
   });
   vi.stubGlobal("fetch",fetch);
-  render(<CalibrationWizard open gantry={{filename:"hein.yaml",config}} position={position} onClose={() => undefined} onSaveCalibrated={save} />);
+  const view = render(<CalibrationWizard open gantry={{filename:"hein.yaml",config}} position={position} onClose={onClose} onSaveCalibrated={save} />);
   expect(screen.queryByLabelText("Coordinate origin")).not.toBeInTheDocument();
   if (multi) await user.type(screen.getByLabelText("Measured length (mm)"),"40");
   await user.click(screen.getByRole("button",{name:"Continue"}));
@@ -68,7 +73,7 @@ async function setup(policy: "deck_origin" | "home_origin", multi: boolean, chan
     await user.click(screen.getByRole("button",{name:"Record camera"}));
   }
   await screen.findByRole("button",{name:"Save"});
-  return {user,save,fetch,result};
+  return {user,save,fetch,result,config,rerender:view.rerender};
 }
 afterEach(() => vi.unstubAllGlobals());
 describe("verified frame finalization",() => {
@@ -106,6 +111,27 @@ describe("verified frame finalization",() => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(fetch.mock.calls.filter(([input]) => String(input).endsWith("/finalize-origin"))).toHaveLength(1);
     expect(save.mock.calls[0][1]).toEqual(save.mock.calls[1][1]);
+  });
+  it("closes once when a successful save spans a reconnect",async () => {
+    const onClose = vi.fn();
+    const {user,save,fetch,config,rerender} = await setup("home_origin",true,undefined,onClose);
+    let finishSave!: () => void;
+    save.mockImplementationOnce(async () => new Promise<void>(resolve => { finishSave = resolve; }));
+
+    await user.click(screen.getByRole("button",{name:"Save"}));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    await act(async () => {
+      rerender(<CalibrationWizard open gantry={{filename:"new.yaml",config}} position={{...position,connected:false}}
+        onClose={onClose} onSaveCalibrated={save} />);
+      await Promise.resolve();
+    });
+    rerender(<CalibrationWizard open gantry={{filename:"new.yaml",config}} position={position}
+      onClose={onClose} onSaveCalibrated={save} />);
+    finishSave();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText("Calibration closed.")).not.toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([input]) => String(input).endsWith("/finalize-origin"))).toHaveLength(1);
   });
   it.each(["missing position","nonfinite position","wrong bounds","nonfinite limits","missing safe height","wrong safe height"])("rejects %s",mode => {
     const {config,result} = fixture("home_origin",true);
