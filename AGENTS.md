@@ -26,6 +26,42 @@ Hardware-facing handoff order:
 
 Prefer dry-runs and validation scripts before commands that move gantries, start protocols, or actuate instruments.
 
+### One preflight confirmation per physical run
+
+Before asking the operator anything, gather the best available evidence without
+moving hardware or changing inventory. Read the live CubOS deck and fluid
+state, the latest run's outcome and events, and any later operator-confirmed
+changes. Carry forward unchanged state across runs and chats. For example, if
+the operator confirmed fresh tips from D6 onward and the run log records D6 as
+discarded, report D7 as next if the rack and pickup order are unchanged. Do
+not treat a skipped or untracked slot as physically empty.
+
+Validate the exact protocol against the selected machine, calibrated deck, and
+reconciled inventory. Then send **one preflight summary and one go/no-go
+request**. Include:
+
+- Machine, protocol/version, gantry and deck configurations, and intended plate
+  and wells (fresh, reused, or already occupied).
+- Current fluid-state ID (if available), last relevant run and outcome, stock
+  and water locations and available volumes, and waste capacity if relevant.
+- Tip rack, next pickup position, tips needed, and tips available. Attach a
+  current photo of the rack or deck when available without motion. Say what
+  the photo actually resolves; never infer individual tips from a blurry image.
+- Preflight result and any specific unknowns, conflicts, or changes required.
+  Distinguish what the system recorded, what the camera or operator verified,
+  and what remains an assumption.
+
+Ask the operator to correct the summary if needed, answer any unresolved
+questions in the same reply, and explicitly authorize the run. A reply that
+resolves the listed issues and gives the go-ahead is enough. Use it to update
+only the affected inventory, revalidate, and run without a second confirmation
+if the approved setup still matches. Just before starting, check that the
+machine is idle and the approved protocol and relevant state have not changed.
+If a material discrepancy, failed check, or unresolved uncertainty remains,
+stop and ask only about what changed or still blocks the run. Never reset
+inventory, bypass validation, or start motion to obtain a status photo. A
+remote operator or a different chat is not by itself a reason to reconfirm.
+
 ## Coordinate Convention
 
 CubOS deck frame:
