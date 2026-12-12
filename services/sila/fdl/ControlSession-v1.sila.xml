@@ -1,0 +1,794 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>ControlSession</Identifier>
+  <DisplayName>Control Session</DisplayName>
+  <Description>
+    Exclusive control with a heartbeat lease and observable, latched control-loss state.
+
+    When a lease expires the loss is latched until a client acquires control and calls
+    AcknowledgeLoss. Loss handling never homes, moves, or resumes anything; the optional
+    cancel_active_run action uses the existing CancelRun path. Reported motion state comes
+    from the controller status and is not a physical safety guarantee.
+  </Description>
+  <Command>
+    <Identifier>AcknowledgeLoss</Identifier>
+    <DisplayName>Acknowledge Loss</DisplayName>
+    <Description>
+      Acknowledge a latched control loss after inspecting the instrument; does not move
+      anything.
+    </Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>ControlToken</Identifier>
+      <DisplayName>Control Token</DisplayName>
+      <Description>Token of the current control session.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>Note</Identifier>
+      <DisplayName>Note</DisplayName>
+      <Description>Operator note stored in the audit trail.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>AcquireControl</Identifier>
+    <DisplayName>Acquire Control</DisplayName>
+    <Description>Atomically acquire exclusive control.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>ClientName</Identifier>
+      <DisplayName>Client Name</DisplayName>
+      <Description>Identity recorded as the owner.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9 _.@:-]{0,63}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>LeaseTimeout</Identifier>
+      <DisplayName>Lease Timeout</DisplayName>
+      <Description>
+        Seconds without RenewControl or a controlled command before control is lost; 0 applies
+        the server default.
+      </Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+          <Constraints>
+            <Unit>
+              <Label>s</Label>
+              <Factor>1</Factor>
+              <Offset>0</Offset>
+              <UnitComponent>
+                <SIUnit>Second</SIUnit>
+                <Exponent>1</Exponent>
+              </UnitComponent>
+            </Unit>
+            <MinimalInclusive>0</MinimalInclusive>
+            <MaximalInclusive>3600</MaximalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>ControlToken</Identifier>
+      <DisplayName>Control Token</DisplayName>
+      <Description>Secret token for controlled commands.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <Response>
+      <Identifier>AppliedLeaseTimeout</Identifier>
+      <DisplayName>Applied Lease Timeout</DisplayName>
+      <Description>The lease timeout in seconds actually applied.</Description>
+      <DataType>
+        <Basic>Integer</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>CancelRunWithControl</Identifier>
+    <DisplayName>Cancel Run With Control</DisplayName>
+    <Description>Request cancellation while holding control.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The persistent CubOS run identifier.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9_.-]{0,127}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>ControlToken</Identifier>
+      <DisplayName>Control Token</DisplayName>
+      <Description>Token returned by AcquireControl.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>State</Identifier>
+      <DisplayName>State</DisplayName>
+      <Description>Authoritative state after requesting cancellation.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>ExecuteProtocolWithControl</Identifier>
+    <DisplayName>Execute Protocol With Control</DisplayName>
+    <Description>
+      Submit once (or re-attach with the same RunId) while holding control; keep calling
+      RenewControl while observing.
+    </Description>
+    <Observable>Yes</Observable>
+    <Parameter>
+      <Identifier>ProtocolName</Identifier>
+      <DisplayName>Protocol Name</DisplayName>
+      <Description>Name returned by ProtocolExecution.ListProtocols.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>Caller-generated stable identifier. Reuse it after an uncertain response.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9_.-]{0,127}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>ControlToken</Identifier>
+      <DisplayName>Control Token</DisplayName>
+      <Description>Token returned by AcquireControl.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The persistent CubOS run identifier.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <Response>
+      <Identifier>State</Identifier>
+      <DisplayName>State</DisplayName>
+      <Description>The confirmed terminal state succeeded.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <Response>
+      <Identifier>RunJson</Identifier>
+      <DisplayName>Run Json</DisplayName>
+      <Description>Complete CubOS run record as JSON.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <IntermediateResponse>
+      <Identifier>Progress</Identifier>
+      <DisplayName>Progress</DisplayName>
+      <Description>Run state and ordered event information.</Description>
+      <DataType>
+        <Structure>
+          <Element>
+            <Identifier>RunId</Identifier>
+            <DisplayName>Run Id</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>State</Identifier>
+            <DisplayName>State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>EventSequence</Identifier>
+            <DisplayName>Event Sequence</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>StepIndex</Identifier>
+            <DisplayName>Step Index</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Command</Identifier>
+            <DisplayName>Command</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Substep</Identifier>
+            <DisplayName>Substep</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Outcome</Identifier>
+            <DisplayName>Outcome</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CompletedSteps</Identifier>
+            <DisplayName>Completed Steps</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>TotalSteps</Identifier>
+            <DisplayName>Total Steps</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Message</Identifier>
+            <DisplayName>Message</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+        </Structure>
+      </DataType>
+    </IntermediateResponse>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+      <Identifier>RunFailed</Identifier>
+      <Identifier>RunCancelled</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>ForceReleaseControl</Identifier>
+    <DisplayName>Force Release Control</DisplayName>
+    <Description>
+      Administratively clear another client&apos;s control session (role-gated and
+      attributed).
+    </Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>AdminToken</Identifier>
+      <DisplayName>Admin Token</DisplayName>
+      <Description>The administrator token configured on this server.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>RequestedBy</Identifier>
+      <DisplayName>Requested By</DisplayName>
+      <Description>Identity recorded in the audit trail.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9 _.@:-]{0,63}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>Reason</Identifier>
+      <DisplayName>Reason</DisplayName>
+      <Description>Why control is being taken.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>PreviousOwner</Identifier>
+      <DisplayName>Previous Owner</DisplayName>
+      <Description>The owner whose session was cleared, or an empty string.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>GetControlState</Identifier>
+    <DisplayName>Get Control State</DisplayName>
+    <Description>Return the control-session and control-loss state without changing it.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>State</Identifier>
+      <DisplayName>State</DisplayName>
+      <Description>Ownership, lease, loss state, motion state, recovery category, and allowed next actions.</Description>
+      <DataType>
+        <Structure>
+          <Element>
+            <Identifier>Held</Identifier>
+            <DisplayName>Held</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Boolean</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Owner</Identifier>
+            <DisplayName>Owner</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>AcquiredAt</Identifier>
+            <DisplayName>Acquired At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LastHeartbeatAt</Identifier>
+            <DisplayName>Last Heartbeat At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LeaseTimeoutS</Identifier>
+            <DisplayName>Lease Timeout S</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Real</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LeaseRemainingS</Identifier>
+            <DisplayName>Lease Remaining S</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Real</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>ControlRequired</Identifier>
+            <DisplayName>Control Required</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Boolean</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LossState</Identifier>
+            <DisplayName>Loss State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LossDetectedAt</Identifier>
+            <DisplayName>Loss Detected At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LossOwner</Identifier>
+            <DisplayName>Loss Owner</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>RunIdAtLoss</Identifier>
+            <DisplayName>Run Id At Loss</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>ConfiguredLossAction</Identifier>
+            <DisplayName>Configured Loss Action</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>LossActionTaken</Identifier>
+            <DisplayName>Loss Action Taken</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>MotionState</Identifier>
+            <DisplayName>Motion State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>RecoveryCategory</Identifier>
+            <DisplayName>Recovery Category</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>AllowedNextActions</Identifier>
+            <DisplayName>Allowed Next Actions</DisplayName>
+            <Description></Description>
+            <DataType>
+              <List>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </List>
+            </DataType>
+          </Element>
+        </Structure>
+      </DataType>
+    </Response>
+  </Command>
+  <Command>
+    <Identifier>ReleaseControl</Identifier>
+    <DisplayName>Release Control</DisplayName>
+    <Description>Release control.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>ControlToken</Identifier>
+      <DisplayName>Control Token</DisplayName>
+      <Description>Token returned by AcquireControl.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>RenewControl</Identifier>
+    <DisplayName>Renew Control</DisplayName>
+    <Description>Renew the lease (heartbeat).</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>ControlToken</Identifier>
+      <DisplayName>Control Token</DisplayName>
+      <Description>Token returned by AcquireControl.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>LeaseRemaining</Identifier>
+      <DisplayName>Lease Remaining</DisplayName>
+      <Description>Seconds until the lease expires without another renewal.</Description>
+      <DataType>
+        <Basic>Real</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Property>
+    <Identifier>ControlState</Identifier>
+    <DisplayName>Control State</DisplayName>
+    <Description>Control-session and control-loss state, emitted on every change.</Description>
+    <Observable>Yes</Observable>
+    <DataType>
+      <Structure>
+        <Element>
+          <Identifier>Held</Identifier>
+          <DisplayName>Held</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Boolean</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>Owner</Identifier>
+          <DisplayName>Owner</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>AcquiredAt</Identifier>
+          <DisplayName>Acquired At</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LastHeartbeatAt</Identifier>
+          <DisplayName>Last Heartbeat At</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LeaseTimeoutS</Identifier>
+          <DisplayName>Lease Timeout S</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Real</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LeaseRemainingS</Identifier>
+          <DisplayName>Lease Remaining S</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Real</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ControlRequired</Identifier>
+          <DisplayName>Control Required</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>Boolean</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LossState</Identifier>
+          <DisplayName>Loss State</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LossDetectedAt</Identifier>
+          <DisplayName>Loss Detected At</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LossOwner</Identifier>
+          <DisplayName>Loss Owner</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>RunIdAtLoss</Identifier>
+          <DisplayName>Run Id At Loss</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>ConfiguredLossAction</Identifier>
+          <DisplayName>Configured Loss Action</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>LossActionTaken</Identifier>
+          <DisplayName>Loss Action Taken</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>MotionState</Identifier>
+          <DisplayName>Motion State</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>RecoveryCategory</Identifier>
+          <DisplayName>Recovery Category</DisplayName>
+          <Description></Description>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+        </Element>
+        <Element>
+          <Identifier>AllowedNextActions</Identifier>
+          <DisplayName>Allowed Next Actions</DisplayName>
+          <Description></Description>
+          <DataType>
+            <List>
+              <DataType>
+                <Basic>String</Basic>
+              </DataType>
+            </List>
+          </DataType>
+        </Element>
+      </Structure>
+    </DataType>
+  </Property>
+  <DefinedExecutionError>
+    <Identifier>ControlLocked</Identifier>
+    <DisplayName>Control Locked</DisplayName>
+    <Description>Another client holds the control session; see ControlSession.GetControlState.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidControlToken</Identifier>
+    <DisplayName>Invalid Control Token</DisplayName>
+    <Description>The control token does not belong to the active control session.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ControlLossLatched</Identifier>
+    <DisplayName>Control Loss Latched</DisplayName>
+    <Description>A control session was lost and not yet acknowledged; new runs are refused.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidProtocol</Identifier>
+    <DisplayName>Invalid Protocol</DisplayName>
+    <Description>The named preset is unknown or its protocol bundle is invalid.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>CubBusy</Identifier>
+    <DisplayName>Cub Busy</DisplayName>
+    <Description>The CubOS runtime is already performing an incompatible operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendAuthenticationFailed</Identifier>
+    <DisplayName>Backend Authentication Failed</DisplayName>
+    <Description>The CubOS API rejected this service&apos;s credentials.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendUnavailable</Identifier>
+    <DisplayName>Backend Unavailable</DisplayName>
+    <Description>The CubOS API could not be reached or returned an invalid response.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownRun</Identifier>
+    <DisplayName>Unknown Run</DisplayName>
+    <Description>The run identifier is not present in CubOS persistence.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownArtifact</Identifier>
+    <DisplayName>Unknown Artifact</DisplayName>
+    <Description>The requested artifact does not belong to the run.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunConflict</Identifier>
+    <DisplayName>Run Conflict</DisplayName>
+    <Description>The run identifier is already associated with a different submission.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ArtifactTooLarge</Identifier>
+    <DisplayName>Artifact Too Large</DisplayName>
+    <Description>The artifact exceeds the configured transfer size limit.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunFailed</Identifier>
+    <DisplayName>Run Failed</DisplayName>
+    <Description>CubOS recorded a failed protocol run; retrieve GetRun for its details.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunCancelled</Identifier>
+    <DisplayName>Run Cancelled</DisplayName>
+    <Description>CubOS confirmed that the protocol run was cancelled.</Description>
+  </DefinedExecutionError>
+</Feature>

@@ -1,0 +1,386 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>RunRecovery</Identifier>
+  <DisplayName>Run Recovery</DisplayName>
+  <Description>
+    Find and re-attach to in-flight or completed runs without submitting anything.
+
+    Recovery after any client, network, or SiLA service restart: call GetActiveRun or
+    ListRuns, then ObserveRun with the RunId. Only ExecuteProtocol submits, and
+    re-sending the same RunId re-attaches to the existing run instead of starting another.
+  </Description>
+  <Command>
+    <Identifier>GetActiveRun</Identifier>
+    <DisplayName>Get Active Run</DisplayName>
+    <Description>Return the run that currently owns CubOS execution.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The active run identifier, or an empty string when no run is active.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>ListRuns</Identifier>
+    <DisplayName>List Runs</DisplayName>
+    <Description>List persisted runs, newest first.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>StateFilter</Identifier>
+      <DisplayName>State Filter</DisplayName>
+      <Description>A run state, or any.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Set>
+              <Value>any</Value>
+              <Value>queued</Value>
+              <Value>running</Value>
+              <Value>cancel_requested</Value>
+              <Value>succeeded</Value>
+              <Value>failed</Value>
+              <Value>cancelled</Value>
+            </Set>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>Limit</Identifier>
+      <DisplayName>Limit</DisplayName>
+      <Description>Maximum number of runs to return.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+          <Constraints>
+            <MinimalInclusive>1</MinimalInclusive>
+            <MaximalInclusive>1000</MaximalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>Runs</Identifier>
+      <DisplayName>Runs</DisplayName>
+      <Description>
+        Run summaries. ProtocolName and ExecutionId are empty for runs not submitted through
+        this server.
+      </Description>
+      <DataType>
+        <List>
+          <DataType>
+            <Structure>
+              <Element>
+                <Identifier>RunId</Identifier>
+                <DisplayName>Run Id</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>State</Identifier>
+                <DisplayName>State</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>CreatedAt</Identifier>
+                <DisplayName>Created At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>FinishedAt</Identifier>
+                <DisplayName>Finished At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>ProtocolName</Identifier>
+                <DisplayName>Protocol Name</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>SubmittedByThisServer</Identifier>
+                <DisplayName>Submitted By This Server</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>Boolean</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>ExecutionId</Identifier>
+                <DisplayName>Execution Id</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Mode</Identifier>
+                <DisplayName>Mode</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>FailureCode</Identifier>
+                <DisplayName>Failure Code</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+            </Structure>
+          </DataType>
+        </List>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>ObserveRun</Identifier>
+    <DisplayName>Observe Run</DisplayName>
+    <Description>Observe an existing run until it is terminal; never submits or resumes anything.</Description>
+    <Observable>Yes</Observable>
+    <Parameter>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The persistent CubOS run identifier.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9_.-]{0,127}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>RunId</Identifier>
+      <DisplayName>Run Id</DisplayName>
+      <Description>The persistent CubOS run identifier.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <Response>
+      <Identifier>State</Identifier>
+      <DisplayName>State</DisplayName>
+      <Description>The confirmed terminal state succeeded.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <Response>
+      <Identifier>RunJson</Identifier>
+      <DisplayName>Run Json</DisplayName>
+      <Description>Complete CubOS run record as JSON.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <IntermediateResponse>
+      <Identifier>Progress</Identifier>
+      <DisplayName>Progress</DisplayName>
+      <Description>Run state and ordered event information; EventSequence is strictly increasing.</Description>
+      <DataType>
+        <Structure>
+          <Element>
+            <Identifier>RunId</Identifier>
+            <DisplayName>Run Id</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>State</Identifier>
+            <DisplayName>State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>EventSequence</Identifier>
+            <DisplayName>Event Sequence</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>StepIndex</Identifier>
+            <DisplayName>Step Index</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Command</Identifier>
+            <DisplayName>Command</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Substep</Identifier>
+            <DisplayName>Substep</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Outcome</Identifier>
+            <DisplayName>Outcome</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CompletedSteps</Identifier>
+            <DisplayName>Completed Steps</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>TotalSteps</Identifier>
+            <DisplayName>Total Steps</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Message</Identifier>
+            <DisplayName>Message</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+        </Structure>
+      </DataType>
+    </IntermediateResponse>
+    <DefinedExecutionErrors>
+      <Identifier>InvalidProtocol</Identifier>
+      <Identifier>CubBusy</Identifier>
+      <Identifier>BackendAuthenticationFailed</Identifier>
+      <Identifier>BackendUnavailable</Identifier>
+      <Identifier>UnknownRun</Identifier>
+      <Identifier>UnknownArtifact</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>RunConflict</Identifier>
+      <Identifier>ArtifactTooLarge</Identifier>
+      <Identifier>RunFailed</Identifier>
+      <Identifier>RunCancelled</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <DefinedExecutionError>
+    <Identifier>InvalidProtocol</Identifier>
+    <DisplayName>Invalid Protocol</DisplayName>
+    <Description>The named preset is unknown or its protocol bundle is invalid.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>CubBusy</Identifier>
+    <DisplayName>Cub Busy</DisplayName>
+    <Description>The CubOS runtime is already performing an incompatible operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendAuthenticationFailed</Identifier>
+    <DisplayName>Backend Authentication Failed</DisplayName>
+    <Description>The CubOS API rejected this service&apos;s credentials.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>BackendUnavailable</Identifier>
+    <DisplayName>Backend Unavailable</DisplayName>
+    <Description>The CubOS API could not be reached or returned an invalid response.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownRun</Identifier>
+    <DisplayName>Unknown Run</DisplayName>
+    <Description>The run identifier is not present in CubOS persistence.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>UnknownArtifact</Identifier>
+    <DisplayName>Unknown Artifact</DisplayName>
+    <Description>The requested artifact does not belong to the run.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunConflict</Identifier>
+    <DisplayName>Run Conflict</DisplayName>
+    <Description>The run identifier is already associated with a different submission.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ArtifactTooLarge</Identifier>
+    <DisplayName>Artifact Too Large</DisplayName>
+    <Description>The artifact exceeds the configured transfer size limit.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunFailed</Identifier>
+    <DisplayName>Run Failed</DisplayName>
+    <Description>CubOS recorded a failed protocol run; retrieve GetRun for its details.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>RunCancelled</Identifier>
+    <DisplayName>Run Cancelled</DisplayName>
+    <Description>CubOS confirmed that the protocol run was cancelled.</Description>
+  </DefinedExecutionError>
+</Feature>

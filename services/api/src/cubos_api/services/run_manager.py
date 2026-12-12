@@ -3,12 +3,17 @@
 from __future__ import annotations
 
 import logging
+import os
+import platform
+import sys
 import tempfile
 import threading
 import time
 import traceback
 import uuid
 from dataclasses import asdict, is_dataclass
+from datetime import datetime, timezone
+from importlib.metadata import PackageNotFoundError, version as distribution_version
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +32,92 @@ from cubos_api.services.yaml_io import resolve_config_path
 
 
 log = logging.getLogger(__name__)
+
+NOT_REPORTED = "not_reported"
+
+# Stable failure codes; the SiLA error catalog and docs/sila.md mirror these.
+FAILURE_CODES = (
+    ("GantryNotConnectedError", "gantry_not_connected", "controller"),
+    ("GantryAlarmError", "gantry_alarm", "controller"),
+    ("MovementOutOfBoundsError", "motion_out_of_bounds", "validation"),
+    ("InterruptFeedHoldTimeoutError", "feed_hold_timeout", "controller"),
+    ("GantrySessionHealthCheckError", "controller_health_check_failed", "controller"),
+    ("GantryHealthCheckError", "controller_health_check_failed", "controller"),
+    ("GantrySessionError", "controller_error", "controller"),
+    ("InstrumentError", "instrument_error", "instrument"),
+    ("ProtocolLoaderError", "protocol_invalid", "validation"),
+    ("ProtocolExecutionError", "protocol_execution_error", "execution"),
+    ("FluidStateError", "fluid_state_error", "state"),
+    ("TipStateError", "tip_state_error", "state"),
+    ("CapStateError", "cap_state_error", "state"),
+    ("TimeoutError", "timeout", "communication"),
+    ("ConnectionError", "connection_lost", "communication"),
+    ("OSError", "io_error", "communication"),
+)
+
+
+def _utc_iso(timestamp: float) -> str:
+    return datetime.fromtimestamp(timestamp, timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
+def classify_failure(exc: BaseException) -> tuple[str, str]:
+    names = [cls.__name__ for cls in type(exc).__mro__]
+    for name, code, category in FAILURE_CODES:
+        if name in names:
+            return code, category
+    return "internal_error", "internal"
+
+
+def _package_version(name: str) -> str:
+    try:
+        return distribution_version(name)
+    except PackageNotFoundError:
+        return NOT_REPORTED
+
+
+def _instrument_identity(name: str, config: Any) -> dict[str, Any]:
+    config = config if isinstance(config, dict) else {}
+    identity: dict[str, Any] = {
+        "name": name,
+        "type": config.get("type", NOT_REPORTED),
+        "vendor": config.get("vendor", NOT_REPORTED),
+        "offline": config.get("offline") is True,
+    }
+    for field in ("model", "serial_number", "firmware_version"):
+        value = config.get(field)
+        identity[field] = str(value) if value not in (None, "") else NOT_REPORTED
+    identity["identity_source"] = "gantry_config"
+    return identity
+
+
+def build_execution_context(gantry_yaml: str, *, mock_mode: bool, started_at: float) -> dict[str, Any]:
+    try:
+        gantry = yaml.safe_load(gantry_yaml)
+    except yaml.YAMLError:
+        gantry = None
+    gantry = gantry if isinstance(gantry, dict) else {}
+    instruments = gantry.get("instruments")
+    instruments = instruments if isinstance(instruments, dict) else {}
+    return {
+        "captured_at": _utc_iso(started_at),
+        "mode": "mock" if mock_mode else "hardware",
+        "software": {
+            "cubos": _package_version("cubos"),
+            "cubos_api": _package_version("cubos-api"),
+            "build_version": os.environ.get("CUBOS_BUILD_VERSION") or NOT_REPORTED,
+            "image_digest": os.environ.get("CUBOS_IMAGE_DIGEST") or NOT_REPORTED,
+            "python": platform.python_version(),
+            "platform": sys.platform,
+        },
+        "controller": {
+            "gantry_type": gantry.get("gantry_type", NOT_REPORTED),
+            "firmware_version": NOT_REPORTED,
+            "connection": "simulated" if mock_mode else "serial",
+        },
+        "instruments": [
+            _instrument_identity(str(name), config) for name, config in sorted(instruments.items())
+        ],
+    }
 
 
 class RunConflictError(RuntimeError):
@@ -130,6 +221,16 @@ class RunManager:
             record.state = "failed"
             record.finished_at = time.time()
             record.error = "server restarted before the run reached a terminal state"
+            record.failure = {
+                "code": "run_interrupted_by_restart",
+                "category": "interruption",
+                "message": record.error,
+                "exception_type": None,
+                "step_index": None,
+                "command": None,
+                "occurred_at": _utc_iso(record.finished_at),
+                "motion_state_at_failure": "unknown",
+            }
             self.store.write_error(record, record.error)
             self.store.append_event(record.run_id, state="failed", message=record.error)
             self.store.write(record)
@@ -177,6 +278,18 @@ class RunManager:
 
     def get(self, run_id: str) -> RunRecord | None:
         return self.store.read(run_id)
+
+    def list(self, *, state: str | None = None, limit: int = 100) -> tuple[list[RunRecord], int]:
+        records = [record for record in self.store.records() if state is None or record.state == state]
+        records.sort(key=lambda record: (record.created_at, record.run_id), reverse=True)
+        return records[: max(limit, 0)], len(records)
+
+    def _failed_step(self, run_id: str) -> tuple[int | None, str | None]:
+        for event in reversed(self.store.events(run_id)):
+            data = event.data or {}
+            if event.kind == "step" and data.get("outcome") == "failed":
+                return data.get("index"), data.get("command")
+        return None, None
 
     def events(self, run_id: str):
         return self.store.events(run_id)
@@ -298,6 +411,13 @@ class RunManager:
         directory = self.store.run_dir(run_id)
         record.state = "running"
         record.started_at = time.time()
+        try:
+            gantry_yaml = (directory / "gantry.yaml").read_text(encoding="utf-8")
+        except OSError:
+            gantry_yaml = ""
+        record.execution_context = build_execution_context(
+            gantry_yaml, mock_mode=record.mock_mode, started_at=record.started_at,
+        )
         self.store.append_event(run_id, state="running", message="execution started")
         self.store.write(record)
 
@@ -347,6 +467,18 @@ class RunManager:
             record.state = "cancelled" if cancelled else "failed"
             record.finished_at = time.time()
             record.error = f"{type(exc).__name__}: {exc}"
+            code, category = classify_failure(exc)
+            step_index, step_command = self._failed_step(run_id)
+            record.failure = {
+                "code": "run_cancelled" if cancelled else code,
+                "category": "cancellation" if cancelled else category,
+                "message": record.error,
+                "exception_type": type(exc).__name__,
+                "step_index": step_index,
+                "command": step_command,
+                "occurred_at": _utc_iso(record.finished_at),
+                "motion_state_at_failure": "simulated" if record.mock_mode else "unknown",
+            }
             self.store.write_error(record, traceback.format_exc())
             self.store.append_event(
                 run_id,

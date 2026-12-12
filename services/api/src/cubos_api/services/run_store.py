@@ -4,12 +4,20 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
+import mimetypes
+import os
 import threading
 import time
 from pathlib import Path
 from typing import Any, Iterable
 
-from cubos_api.models.runs import RunEvent, RunRecord
+from pydantic import ValidationError
+
+from cubos_api.models.runs import ArtifactInfo, RunEvent, RunRecord
+
+
+log = logging.getLogger(__name__)
 
 
 INPUT_ARTIFACTS = ("gantry.yaml", "deck.yaml", "protocol.yaml")
@@ -21,11 +29,48 @@ def sha256_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+_MEDIA_TYPES = {
+    ".json": "application/json",
+    ".jsonl": "application/x-ndjson",
+    ".yaml": "application/yaml",
+    ".txt": "text/plain",
+}
+
+
+def _fsync_directory(directory: Path) -> None:
+    try:
+        descriptor = os.open(directory, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(descriptor)
+    except OSError:
+        pass  # Directory fsync is unsupported on some platforms (e.g. Windows).
+    finally:
+        os.close(descriptor)
+
+
+def _ends_without_newline(path: Path) -> bool:
+    try:
+        with path.open("rb") as handle:
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                return False
+            handle.seek(-1, os.SEEK_END)
+            return handle.read(1) != b"\n"
+    except OSError:
+        return False
+
+
 def _atomic_write(path: Path, content: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_suffix(path.suffix + ".tmp")
-    temporary.write_text(content, encoding="utf-8")
+    with temporary.open("w", encoding="utf-8") as handle:
+        handle.write(content)
+        handle.flush()
+        os.fsync(handle.fileno())
     temporary.replace(path)
+    _fsync_directory(path.parent)
 
 
 class RunStore:
@@ -41,6 +86,7 @@ class RunStore:
         # events.jsonl remains the source of truth.
         self._sequence_cache: dict[str, int] = {}
         self._sequence_lock = threading.Lock()
+        self._tail_checked: set[str] = set()
 
     def run_dir(self, run_id: str) -> Path:
         return self.base_dir / run_id
@@ -124,18 +170,29 @@ class RunStore:
                 data=data,
             )
             with path.open("a", encoding="utf-8") as handle:
+                if run_id not in self._tail_checked:
+                    self._tail_checked.add(run_id)
+                    if _ends_without_newline(path):
+                        handle.write("\n")
                 handle.write(event.model_dump_json() + "\n")
+                handle.flush()
+                os.fsync(handle.fileno())
         return event
 
     def events(self, run_id: str) -> list[RunEvent]:
         path = self.run_dir(run_id) / "events.jsonl"
         if not path.is_file():
             return []
-        return [
-            RunEvent.model_validate_json(line)
-            for line in path.read_text(encoding="utf-8").splitlines()
-            if line.strip()
-        ]
+        events = []
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            if not line.strip():
+                continue
+            try:
+                events.append(RunEvent.model_validate_json(line))
+            except ValidationError:
+                # A crash mid-append leaves at most a torn final line.
+                log.warning("skipping unreadable event line for run %s", run_id)
+        return events
 
     def write_result(self, record: RunRecord, result: Any) -> None:
         path = self.run_dir(record.run_id) / "result.json"
@@ -153,6 +210,40 @@ class RunStore:
             return None
         path = self.run_dir(run_id) / name
         return path if path.is_file() else None
+
+    def artifact_info(self, run_id: str) -> list[ArtifactInfo]:
+        record = self.read(run_id)
+        if record is None:
+            return []
+        details = []
+        for name in record.artifacts:
+            path = self.artifact_path(run_id, name)
+            if path is None:
+                continue
+            content = path.read_bytes()
+            suffix = path.suffix.lower()
+            details.append(ArtifactInfo(
+                name=name,
+                size_bytes=len(content),
+                sha256=hashlib.sha256(content).hexdigest(),
+                media_type=_MEDIA_TYPES.get(suffix) or mimetypes.guess_type(name)[0] or "application/octet-stream",
+                modified_at=path.stat().st_mtime,
+                role="input" if name in INPUT_ARTIFACTS else "output",
+            ))
+        return details
+
+    def count(self) -> int:
+        return sum(1 for _ in self.base_dir.glob("*/run.json"))
+
+    def records(self) -> list[RunRecord]:
+        records = []
+        for path in self.base_dir.glob("*/run.json"):
+            try:
+                records.append(RunRecord.model_validate_json(path.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                log.warning("skipping unreadable run record %s", path)
+        records.sort(key=lambda record: (record.created_at, record.run_id))
+        return records
 
     def incomplete_records(self) -> Iterable[RunRecord]:
         for path in self.base_dir.glob("*/run.json"):

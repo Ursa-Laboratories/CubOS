@@ -1,0 +1,575 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>InstrumentState</Identifier>
+  <DisplayName>Instrument State</DisplayName>
+  <Description>
+    Instrument self-state: calibration and qualification (current, stale, or unknown) and
+    usage.
+
+    CubOS drivers do not report calibration or qualification, so these come from
+    operator records (configuration or RecordCalibration/RecordQualification).
+    Without a record the state is unknown; past its validity it is stale.
+  </Description>
+  <Command>
+    <Identifier>GetInstrumentStates</Identifier>
+    <DisplayName>Get Instrument States</DisplayName>
+    <Description>Return the self-state of every instrument in the configured presets.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>Instruments</Identifier>
+      <DisplayName>Instruments</DisplayName>
+      <Description>One self-state record per instrument.</Description>
+      <DataType>
+        <List>
+          <DataType>
+            <Structure>
+              <Element>
+                <Identifier>Instrument</Identifier>
+                <DisplayName>Instrument</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>InstrumentType</Identifier>
+                <DisplayName>Instrument Type</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>Vendor</Identifier>
+                <DisplayName>Vendor</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>SerialNumber</Identifier>
+                <DisplayName>Serial Number</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>FirmwareVersion</Identifier>
+                <DisplayName>Firmware Version</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>CalibrationState</Identifier>
+                <DisplayName>Calibration State</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>CalibratedAt</Identifier>
+                <DisplayName>Calibrated At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>CalibrationDueAt</Identifier>
+                <DisplayName>Calibration Due At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>QualificationState</Identifier>
+                <DisplayName>Qualification State</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>QualifiedAt</Identifier>
+                <DisplayName>Qualified At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>QualificationDueAt</Identifier>
+                <DisplayName>Qualification Due At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>RecordSource</Identifier>
+                <DisplayName>Record Source</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>UsageRunCount</Identifier>
+                <DisplayName>Usage Run Count</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>Integer</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>UsageLastRunAt</Identifier>
+                <DisplayName>Usage Last Run At</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+              <Element>
+                <Identifier>UsageSource</Identifier>
+                <DisplayName>Usage Source</DisplayName>
+                <Description></Description>
+                <DataType>
+                  <Basic>String</Basic>
+                </DataType>
+              </Element>
+            </Structure>
+          </DataType>
+        </List>
+      </DataType>
+    </Response>
+  </Command>
+  <Command>
+    <Identifier>RecordCalibration</Identifier>
+    <DisplayName>Record Calibration</DisplayName>
+    <Description>
+      Record a completed calibration; the change is visible immediately through
+      GetInstrumentStates.
+    </Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>Instrument</Identifier>
+      <DisplayName>Instrument</DisplayName>
+      <Description>Instrument name from the gantry configuration.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>PerformedAt</Identifier>
+      <DisplayName>Performed At</DisplayName>
+      <Description>ISO 8601 timestamp; an empty string records the current time.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>ValidFor</Identifier>
+      <DisplayName>Valid For</DisplayName>
+      <Description>How long the calibration stays current, in days.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Real</Basic>
+          </DataType>
+          <Constraints>
+            <Unit>
+              <Label>d</Label>
+              <Factor>86400</Factor>
+              <Offset>0</Offset>
+              <UnitComponent>
+                <SIUnit>Second</SIUnit>
+                <Exponent>1</Exponent>
+              </UnitComponent>
+            </Unit>
+            <MinimalExclusive>0</MinimalExclusive>
+            <MaximalInclusive>3650</MaximalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>PerformedBy</Identifier>
+      <DisplayName>Performed By</DisplayName>
+      <Description>Identity recorded with the calibration.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9 _.@:-]{0,63}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>Instrument</Identifier>
+      <DisplayName>Instrument</DisplayName>
+      <Description>The updated self-state.</Description>
+      <DataType>
+        <Structure>
+          <Element>
+            <Identifier>Instrument</Identifier>
+            <DisplayName>Instrument</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>InstrumentType</Identifier>
+            <DisplayName>Instrument Type</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Vendor</Identifier>
+            <DisplayName>Vendor</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>SerialNumber</Identifier>
+            <DisplayName>Serial Number</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>FirmwareVersion</Identifier>
+            <DisplayName>Firmware Version</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CalibrationState</Identifier>
+            <DisplayName>Calibration State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CalibratedAt</Identifier>
+            <DisplayName>Calibrated At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CalibrationDueAt</Identifier>
+            <DisplayName>Calibration Due At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>QualificationState</Identifier>
+            <DisplayName>Qualification State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>QualifiedAt</Identifier>
+            <DisplayName>Qualified At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>QualificationDueAt</Identifier>
+            <DisplayName>Qualification Due At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>RecordSource</Identifier>
+            <DisplayName>Record Source</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>UsageRunCount</Identifier>
+            <DisplayName>Usage Run Count</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>UsageLastRunAt</Identifier>
+            <DisplayName>Usage Last Run At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>UsageSource</Identifier>
+            <DisplayName>Usage Source</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+        </Structure>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>RecordQualification</Identifier>
+    <DisplayName>Record Qualification</DisplayName>
+    <Description>
+      Record a completed qualification; the change is visible immediately through
+      GetInstrumentStates.
+    </Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>Instrument</Identifier>
+      <DisplayName>Instrument</DisplayName>
+      <Description>Instrument name from the gantry configuration.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>PerformedAt</Identifier>
+      <DisplayName>Performed At</DisplayName>
+      <Description>ISO 8601 timestamp; an empty string records the current time.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>ValidFor</Identifier>
+      <DisplayName>Valid For</DisplayName>
+      <Description>How long the qualification stays current, in days.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Real</Basic>
+          </DataType>
+          <Constraints>
+            <Unit>
+              <Label>d</Label>
+              <Factor>86400</Factor>
+              <Offset>0</Offset>
+              <UnitComponent>
+                <SIUnit>Second</SIUnit>
+                <Exponent>1</Exponent>
+              </UnitComponent>
+            </Unit>
+            <MinimalExclusive>0</MinimalExclusive>
+            <MaximalInclusive>3650</MaximalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>PerformedBy</Identifier>
+      <DisplayName>Performed By</DisplayName>
+      <Description>Identity recorded with the qualification.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Pattern>[A-Za-z0-9][A-Za-z0-9 _.@:-]{0,63}</Pattern>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Response>
+      <Identifier>Instrument</Identifier>
+      <DisplayName>Instrument</DisplayName>
+      <Description>The updated self-state.</Description>
+      <DataType>
+        <Structure>
+          <Element>
+            <Identifier>Instrument</Identifier>
+            <DisplayName>Instrument</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>InstrumentType</Identifier>
+            <DisplayName>Instrument Type</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>Vendor</Identifier>
+            <DisplayName>Vendor</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>SerialNumber</Identifier>
+            <DisplayName>Serial Number</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>FirmwareVersion</Identifier>
+            <DisplayName>Firmware Version</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CalibrationState</Identifier>
+            <DisplayName>Calibration State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CalibratedAt</Identifier>
+            <DisplayName>Calibrated At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>CalibrationDueAt</Identifier>
+            <DisplayName>Calibration Due At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>QualificationState</Identifier>
+            <DisplayName>Qualification State</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>QualifiedAt</Identifier>
+            <DisplayName>Qualified At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>QualificationDueAt</Identifier>
+            <DisplayName>Qualification Due At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>RecordSource</Identifier>
+            <DisplayName>Record Source</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>UsageRunCount</Identifier>
+            <DisplayName>Usage Run Count</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>Integer</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>UsageLastRunAt</Identifier>
+            <DisplayName>Usage Last Run At</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+          <Element>
+            <Identifier>UsageSource</Identifier>
+            <DisplayName>Usage Source</DisplayName>
+            <Description></Description>
+            <DataType>
+              <Basic>String</Basic>
+            </DataType>
+          </Element>
+        </Structure>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <DefinedExecutionError>
+    <Identifier>ControlLocked</Identifier>
+    <DisplayName>Control Locked</DisplayName>
+    <Description>Another client holds the control session; see ControlSession.GetControlState.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidControlToken</Identifier>
+    <DisplayName>Invalid Control Token</DisplayName>
+    <Description>The control token does not belong to the active control session.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ControlLossLatched</Identifier>
+    <DisplayName>Control Loss Latched</DisplayName>
+    <Description>A control session was lost and not yet acknowledged; new runs are refused.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+</Feature>

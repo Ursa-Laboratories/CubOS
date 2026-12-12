@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<Feature SiLA2Version="1.1" FeatureVersion="1.0" Originator="ai.ursalabs" Category="cubos.appliance"
+         xmlns="http://www.sila-standard.org"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://www.sila-standard.org https://gitlab.com/SiLA2/sila_base/raw/master/schema/FeatureDefinition.xsd">
+  <Identifier>FaultInjection</Identifier>
+  <DisplayName>Fault Injection</DisplayName>
+  <Description>
+    Deterministic fault scenarios for mock-only deployments (fault_injection: true).
+
+    Faults act at the CubOS API boundary, so every other feature behaves exactly as it
+    would against a real fault.
+  </Description>
+  <Command>
+    <Identifier>ClearFaults</Identifier>
+    <DisplayName>Clear Faults</DisplayName>
+    <Description>Disarm all faults, release an injected lock conflict, and return what was triggered.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>TriggeredJson</Identifier>
+      <DisplayName>Triggered Json</DisplayName>
+      <Description>Faults that fired since the last ClearFaults.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>FaultInjectionDisabled</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>InjectFault</Identifier>
+    <DisplayName>Inject Fault</DisplayName>
+    <Description>Arm a fault for the next Count calls of an operation.</Description>
+    <Observable>No</Observable>
+    <Parameter>
+      <Identifier>Scenario</Identifier>
+      <DisplayName>Scenario</DisplayName>
+      <Description>Fault scenario from ListFaultScenarios.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Set>
+              <Value>timeout</Value>
+              <Value>disconnect</Value>
+              <Value>busy</Value>
+              <Value>ack_lost</Value>
+              <Value>interrupted_result</Value>
+              <Value>lock_conflict</Value>
+            </Set>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>Operation</Identifier>
+      <DisplayName>Operation</DisplayName>
+      <Description>Backend operation the fault applies to, or any.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>String</Basic>
+          </DataType>
+          <Constraints>
+            <Set>
+              <Value>submit</Value>
+              <Value>get_run</Value>
+              <Value>get_events</Value>
+              <Value>list_runs</Value>
+              <Value>get_artifact</Value>
+              <Value>get_artifact_details</Value>
+              <Value>status</Value>
+              <Value>any</Value>
+            </Set>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <Parameter>
+      <Identifier>Count</Identifier>
+      <DisplayName>Count</DisplayName>
+      <Description>Number of calls that fail.</Description>
+      <DataType>
+        <Constrained>
+          <DataType>
+            <Basic>Integer</Basic>
+          </DataType>
+          <Constraints>
+            <MinimalInclusive>1</MinimalInclusive>
+            <MaximalInclusive>100</MaximalInclusive>
+          </Constraints>
+        </Constrained>
+      </DataType>
+    </Parameter>
+    <DefinedExecutionErrors>
+      <Identifier>FaultInjectionDisabled</Identifier>
+      <Identifier>InvalidRequest</Identifier>
+      <Identifier>ControlLocked</Identifier>
+      <Identifier>InvalidControlToken</Identifier>
+      <Identifier>ControlLossLatched</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <Command>
+    <Identifier>ListFaultScenarios</Identifier>
+    <DisplayName>List Fault Scenarios</DisplayName>
+    <Description>Return the supported scenarios and operations.</Description>
+    <Observable>No</Observable>
+    <Response>
+      <Identifier>ScenariosJson</Identifier>
+      <DisplayName>Scenarios Json</DisplayName>
+      <Description>Scenario descriptions and the operations each can target.</Description>
+      <DataType>
+        <Basic>String</Basic>
+      </DataType>
+    </Response>
+    <DefinedExecutionErrors>
+      <Identifier>FaultInjectionDisabled</Identifier>
+    </DefinedExecutionErrors>
+  </Command>
+  <DefinedExecutionError>
+    <Identifier>FaultInjectionDisabled</Identifier>
+    <DisplayName>Fault Injection Disabled</DisplayName>
+    <Description>
+      Fault injection is disabled; it requires a mock-only deployment with fault_injection:
+      true.
+    </Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidRequest</Identifier>
+    <DisplayName>Invalid Request</DisplayName>
+    <Description>A request parameter or configuration prevents this operation.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ControlLocked</Identifier>
+    <DisplayName>Control Locked</DisplayName>
+    <Description>Another client holds the control session; see ControlSession.GetControlState.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>InvalidControlToken</Identifier>
+    <DisplayName>Invalid Control Token</DisplayName>
+    <Description>The control token does not belong to the active control session.</Description>
+  </DefinedExecutionError>
+  <DefinedExecutionError>
+    <Identifier>ControlLossLatched</Identifier>
+    <DisplayName>Control Loss Latched</DisplayName>
+    <Description>A control session was lost and not yet acknowledged; new runs are refused.</Description>
+  </DefinedExecutionError>
+</Feature>

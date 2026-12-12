@@ -47,6 +47,22 @@ class ProtocolPreset:
 
 
 @dataclass(frozen=True)
+class InstrumentRecord:
+    """Operator-declared calibration and qualification evidence for one instrument."""
+
+    instrument: str
+    calibrated_at: str | None = None
+    calibration_valid_days: float | None = None
+    qualified_at: str | None = None
+    qualification_valid_days: float | None = None
+    serial_number: str | None = None
+    firmware_version: str | None = None
+
+
+CONTROL_LOSS_ACTIONS = ("observe", "cancel_active_run")
+
+
+@dataclass(frozen=True)
 class Settings:
     server_uuid: str
     api_url: str = "http://127.0.0.1:8742"
@@ -63,6 +79,15 @@ class Settings:
     certificate: Path | None = None
     private_key: Path | None = field(default=None, repr=False)
     discovery: bool = False
+    state_dir: Path | None = None
+    control_lease_timeout_s: float = 30.0
+    control_loss_action: str = "observe"
+    control_required: bool = False
+    status_refresh_interval_s: float = 1.0
+    status_stale_after_s: float = 5.0
+    fault_injection: bool = False
+    instrument_records: tuple[InstrumentRecord, ...] = ()
+    control_admin_token: str | None = field(default=None, repr=False)
 
     def __post_init__(self) -> None:
         try:
@@ -117,6 +142,26 @@ class Settings:
             loopback = self.host == "localhost"
         if not loopback and not self.certificate:
             raise ConfigurationError("non-loopback SiLA binding requires certificate and private_key")
+        for name in ("control_lease_timeout_s", "status_refresh_interval_s", "status_stale_after_s"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                raise ConfigurationError(f"{name} must be a positive finite number")
+        if not 1 <= self.control_lease_timeout_s <= 3600:
+            raise ConfigurationError("control_lease_timeout_s must be between 1 and 3600 seconds")
+        if self.control_loss_action not in CONTROL_LOSS_ACTIONS:
+            raise ConfigurationError("control_loss_action must be observe or cancel_active_run")
+        for name in ("control_required", "fault_injection"):
+            if type(getattr(self, name)) is not bool:
+                raise ConfigurationError(f"{name} must be a boolean")
+        if self.fault_injection and (self.allow_hardware or any(not preset.mock_mode for preset in self.presets)):
+            raise ConfigurationError("fault_injection requires allow_hardware: false and only mock presets")
+        if self.state_dir is not None and not isinstance(self.state_dir, Path):
+            raise ConfigurationError("state_dir must be a path")
+        seen_instruments = set()
+        for record in self.instrument_records:
+            if not isinstance(record, InstrumentRecord) or not record.instrument or record.instrument in seen_instruments:
+                raise ConfigurationError("instrument_records must name each instrument once")
+            seen_instruments.add(record.instrument)
         names = set()
         for preset in self.presets:
             if not preset.name or preset.name in names:
@@ -139,6 +184,46 @@ def _read(path: Path, label: str, *, limit: int = 4 * 1024 * 1024) -> str:
         raise ConfigurationError(f"cannot read {label} as UTF-8") from None
 
 
+def _instrument_records(data: object) -> tuple[InstrumentRecord, ...]:
+    if data is None:
+        return ()
+    if not isinstance(data, dict):
+        raise ConfigurationError("instrument_records must map instrument names to records")
+    fields = set(InstrumentRecord.__dataclass_fields__) - {"instrument"}
+    records = []
+    for name, entry in data.items():
+        if not isinstance(name, str) or not name or not isinstance(entry, dict) or set(entry) - fields:
+            raise ConfigurationError("each instrument record must be a mapping of supported fields")
+        values = {}
+        for key, value in entry.items():
+            if key.endswith("_days"):
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+                    raise ConfigurationError(f"{name}.{key} must be a positive number of days")
+                values[key] = float(value)
+            elif key.endswith("_at"):
+                value = value.isoformat() if hasattr(value, "isoformat") else value
+                if not isinstance(value, str) or parse_timestamp(value) is None:
+                    raise ConfigurationError(f"{name}.{key} must be an ISO 8601 date or timestamp")
+                values[key] = value
+            else:
+                if not isinstance(value, (str, int)) or isinstance(value, bool) or str(value) == "":
+                    raise ConfigurationError(f"{name}.{key} must be a nonempty string")
+                values[key] = str(value)
+        records.append(InstrumentRecord(name, **values))
+    return tuple(records)
+
+
+def parse_timestamp(value: str):
+    """Parse an ISO 8601 date or timestamp; naive values are taken as UTC."""
+    from datetime import datetime, timezone
+
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+
+
 def load_settings(path: str | Path, *, allow_hardware: bool | None = None) -> Settings:
     path = Path(path).expanduser().resolve()
     try:
@@ -147,8 +232,8 @@ def load_settings(path: str | Path, *, allow_hardware: bool | None = None) -> Se
         raise ConfigurationError("configuration must contain valid YAML") from None
     if not isinstance(data, dict):
         raise ConfigurationError("configuration must be a mapping")
-    allowed = set(Settings.__dataclass_fields__) - {"api_token"}
-    allowed.update({"api_token_env", "api_token_file"})
+    allowed = set(Settings.__dataclass_fields__) - {"api_token", "control_admin_token"}
+    allowed.update({"api_token_env", "api_token_file", "control_admin_token_env"})
     if set(data) - allowed:
         raise ConfigurationError("configuration contains unsupported fields")
     values = dict(data)
@@ -178,10 +263,21 @@ def load_settings(path: str | Path, *, allow_hardware: bool | None = None) -> Se
     if token is not None and any(char.isspace() for char in token):
         raise ConfigurationError("API token must not contain whitespace")
     values["api_token"] = token
+    admin_env = values.pop("control_admin_token_env", None)
+    if admin_env is not None:
+        if not isinstance(admin_env, str) or not admin_env:
+            raise ConfigurationError("control_admin_token_env must be a nonempty environment variable name")
+        admin = os.environ.get(admin_env)
+        if not admin or any(char.isspace() for char in admin):
+            raise ConfigurationError("configured admin token environment variable is empty or contains whitespace")
+        values["control_admin_token"] = admin
     for name in ("certificate", "private_key"):
         if values.get(name) is not None:
             values[name] = resolve(values[name], name)
             _read(values[name], name, limit=1024 * 1024)
+    if values.get("state_dir") is not None:
+        values["state_dir"] = resolve(values["state_dir"], "state_dir")
+    values["instrument_records"] = _instrument_records(values.get("instrument_records", {}))
     catalog = values.pop("presets", {})
     if not isinstance(catalog, dict):
         raise ConfigurationError("presets must be a mapping of names to preset settings")
