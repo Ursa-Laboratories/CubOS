@@ -529,8 +529,10 @@ class DataStore:
         if not any(columns[name][3] for name in metadata_columns if name in columns):
             return
 
-        self._conn.executescript(
-            """
+        try:
+            self._conn.executescript(
+                """
+            BEGIN IMMEDIATE;
             CREATE TABLE asmi_measurements_new (
                 id              INTEGER PRIMARY KEY AUTOINCREMENT,
                 experiment_id   INTEGER NOT NULL REFERENCES experiments(id),
@@ -562,8 +564,13 @@ class DataStore:
             FROM asmi_measurements;
             DROP TABLE asmi_measurements;
             ALTER TABLE asmi_measurements_new RENAME TO asmi_measurements;
+            COMMIT;
             """
-        )
+            )
+        except BaseException:
+            if self._conn.in_transaction:
+                self._conn.rollback()
+            raise
 
     def create_campaign(
         self,
