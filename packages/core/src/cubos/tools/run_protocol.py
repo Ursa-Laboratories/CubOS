@@ -117,6 +117,7 @@ def main(argv: list[str] | None = None) -> None:
     campaign_id = None
     linked_fluid_state_id = None
     results = []
+    execution_completed = False
     exit_code = 0
     try:
         campaign_id = create_campaign_for_protocol_run(
@@ -141,6 +142,7 @@ def main(argv: list[str] | None = None) -> None:
             fluid_state_id=args.fluid_state_id,
             initial_fluids=args.initial_fluids,
         )
+        execution_completed = True
     except KeyboardInterrupt:
         print("\nAborted by user.")
         exit_code = 130
@@ -174,10 +176,10 @@ def main(argv: list[str] | None = None) -> None:
 
     print()
     print(SEPARATOR)
-    if exit_code == 0:
+    if execution_completed:
         print(f"Protocol complete — {len(results)} steps executed.")
     else:
-        print(f"Protocol did not complete — {len(results)} steps executed before exit.")
+        print("Protocol did not complete — operations may have executed before exit.")
     print(f"Measurement data store: {db_path}")
     if linked_fluid_state_id is not None:
         print(f"Linked fluid state ID: {linked_fluid_state_id}")
