@@ -143,6 +143,16 @@ shows **404 Not Found** at `http://127.0.0.1:8742`. After building, start
 startup. Re-run `npm run build` whenever you pull changes that touch
 `apps/operator-web/`.
 
+To serve a build from another location, set `CUBOS_WEB_DIST` to the directory
+containing the compiled `index.html` and `assets/` before starting the API:
+
+```bash
+export CUBOS_WEB_DIST="/absolute/path/to/operator-web/dist"
+```
+
+The startup check and HTTP server both use this directory. The setting does
+not compile the web assets.
+
 ### Start the Operator UI
 
 With the virtual environment active, run from the repository root:
