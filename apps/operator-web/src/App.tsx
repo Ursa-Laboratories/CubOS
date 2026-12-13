@@ -909,6 +909,11 @@ export default function App() {
           <DeckEditor
             key={deckQuery.data ? `loaded:${deckQuery.data.filename}` : `selected:${deckFile ?? "none"}`}
             configs={deckConfigs.data ?? []}
+            listStatus={{
+              loading: deckConfigs.isFetching,
+              error: deckConfigs.isError ? errorMessage(deckConfigs.error) : null,
+              onRetry: () => deckConfigs.refetch(),
+            }}
             selectedFile={deckFile}
             onSelectFile={setDeckFile}
             onImportFile={handleImportDeck}
@@ -944,6 +949,11 @@ export default function App() {
           <GantryEditor
             key={gantryQuery.data ? `loaded:${gantryQuery.data.filename}` : `selected:${gantryFile ?? "none"}`}
             configs={gantryConfigs.data ?? []}
+            listStatus={{
+              loading: gantryConfigs.isFetching,
+              error: gantryConfigs.isError ? errorMessage(gantryConfigs.error) : null,
+              onRetry: () => gantryConfigs.refetch(),
+            }}
             selectedFile={gantryFile}
             onSelectFile={setGantryFile}
             onImportFile={handleImportGantry}
@@ -979,6 +989,11 @@ export default function App() {
           <ProtocolEditor
             key={protocolQuery.data ? `loaded:${protocolQuery.data.filename}` : `selected:${protocolFile ?? "none"}:${protocolDraftId}`}
             configs={protocolConfigs.data ?? []}
+            listStatus={{
+              loading: protocolConfigs.isFetching,
+              error: protocolConfigs.isError ? errorMessage(protocolConfigs.error) : null,
+              onRetry: () => protocolConfigs.refetch(),
+            }}
             selectedFile={protocolFile}
             onSelectFile={setProtocolFile}
             onImportFile={handleImportProtocol}

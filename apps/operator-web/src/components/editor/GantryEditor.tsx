@@ -12,13 +12,14 @@ import { DirtyMarker, NumberField, SaveButton, SaveTargetHint, SavedStatus, Text
 import { useSaveShortcut } from "./saveHelpers";
 import { normalizeYamlFilename } from "./field-utils";
 import { isFieldEqual } from "./field-utils";
-import ConfigFilePicker from "./ConfigFilePicker";
+import ConfigFilePicker, { type ConfigListStatus } from "./ConfigFilePicker";
 import { EMPTY_GANTRY } from "./gantryDefaults";
 import { useConfirm } from "../common/useConfirm";
 import * as theme from "../../theme";
 
 interface Props {
   configs: string[];
+  listStatus?: ConfigListStatus;
   selectedFile: string | null;
   onSelectFile: (f: string) => void;
   onImportFile: (f: string) => void;
@@ -89,6 +90,7 @@ const sectionTitleStyle: React.CSSProperties = {
 
 export default function GantryEditor({
   configs,
+  listStatus,
   selectedFile,
   onSelectFile,
   onImportFile,
@@ -314,6 +316,7 @@ export default function GantryEditor({
         <ConfigFilePicker
           kind="Gantry"
           configs={configs}
+          listStatus={listStatus}
           selectedFile={selectedFile}
           onSelectFile={onImportFile}
           onNew={startNew}

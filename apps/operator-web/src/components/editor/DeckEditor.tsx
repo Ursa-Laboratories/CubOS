@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { DeckResponse, GantryPosition, GantryResponse, LabwareConfig, WellPlateConfig, VialConfig, VialGridConfig, TipRackConfig, TipDisposalConfig, WellPlateHolderConfig, Coordinate3D, DeckConfig } from "../../types";
 import { Coordinate2DField, CoordinateField, NumberField, OptionalNumberField, SaveButton, SaveTargetHint, SavedStatus, TextField, UnsavedNotice } from "./fields";
 import { useSaveShortcut } from "./saveHelpers";
-import ConfigFilePicker from "./ConfigFilePicker";
+import ConfigFilePicker, { type ConfigListStatus } from "./ConfigFilePicker";
 import { normalizeYamlFilename } from "./field-utils";
 import LabwareCalibrationModal from "../deck/LabwareCalibrationModal";
 import RawYamlPanel from "./RawYamlPanel";
@@ -11,6 +11,7 @@ import * as theme from "../../theme";
 
 interface Props {
   configs: string[];
+  listStatus?: ConfigListStatus;
   selectedFile: string | null;
   onSelectFile: (f: string) => void;
   onImportFile: (f: string) => void;
@@ -94,7 +95,7 @@ function labwareFromDeck(deck: DeckResponse | null): Record<string, LabwareConfi
   return obj;
 }
 
-export default function DeckEditor({ configs, selectedFile, onSelectFile, onImportFile, onNewFile, onDeleteFile, deleteDisabledReason, lastSaved, importedFrom, deck, baseline, onSave, onLocalChange, dirty, onRefresh, gantry = null, position = null, isRunning = false }: Props) {
+export default function DeckEditor({ configs, listStatus, selectedFile, onSelectFile, onImportFile, onNewFile, onDeleteFile, deleteDisabledReason, lastSaved, importedFrom, deck, baseline, onSave, onLocalChange, dirty, onRefresh, gantry = null, position = null, isRunning = false }: Props) {
   const [labware, setLabware] = useState<Record<string, LabwareConfig>>(() => labwareFromDeck(deck));
   const [calibrateOpen, setCalibrateOpen] = useState(false);
   const [calibrationMode, setCalibrationMode] = useState<"new" | "calibrate">("calibrate");
@@ -197,6 +198,7 @@ export default function DeckEditor({ configs, selectedFile, onSelectFile, onImpo
       <ConfigFilePicker
         kind="Deck"
         configs={configs}
+        listStatus={listStatus}
         selectedFile={importedFrom ?? selectedFile}
         onSelectFile={onImportFile}
         onNew={onNewFile}
