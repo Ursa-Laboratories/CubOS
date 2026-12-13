@@ -12,13 +12,12 @@ import uvicorn
 
 from cubos_api.config import CubOSSettings
 
-FRONTEND_DIR = Path(
+FRONTEND_DIST = Path(
     os.environ.get(
-        "CUBOS_WEB_DIR",
-        Path(__file__).resolve().parents[4] / "apps" / "operator-web",
+        "CUBOS_WEB_DIST",
+        Path(__file__).resolve().parents[4] / "apps" / "operator-web" / "dist",
     )
 )
-FRONTEND_DIST = FRONTEND_DIR / "dist"
 log = logging.getLogger(__name__)
 
 

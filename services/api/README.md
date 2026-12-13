@@ -61,7 +61,10 @@ include:
 - `CUBOS_RUN_DIR`
 - `CUBOS_DATA_DB_PATH`
 - `CUBOS_TRUSTED_HOSTS`
-- `CUBOS_WEB_DIST`
+- `CUBOS_WEB_DIST`: directory containing the compiled Operator `index.html`
+  and `assets/` (defaults to `apps/operator-web/dist/` in a source checkout).
+  Set it before startup when serving a build from another location; it does
+  not build the UI.
 
 User state defaults under `~/.cubos/`. Appliance images override these paths to
 `/var/lib/cub/`. The API never caches a separate copy of CubOS runtime state.
