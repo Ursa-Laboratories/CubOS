@@ -18,7 +18,7 @@ import type {
 } from "../../types";
 import { CoordinateField, NumberField, OptionalNumberField, SaveTargetHint, SavedStatus, TextField, UnsavedNotice } from "./fields";
 import { useSaveShortcut } from "./saveHelpers";
-import ConfigFilePicker from "./ConfigFilePicker";
+import ConfigFilePicker, { type ConfigListStatus } from "./ConfigFilePicker";
 import { normalizeYamlFilename } from "./field-utils";
 import RawYamlPanel from "./RawYamlPanel";
 import MultiDispenseTable from "./MultiDispenseTable";
@@ -40,6 +40,7 @@ const SEED_CONTAINER_LIST_ID = "fluid-seed-container-keys";
 
 interface Props {
   configs: string[];
+  listStatus?: ConfigListStatus;
   selectedFile: string | null;
   onSelectFile: (f: string) => void;
   onImportFile: (f: string) => void;
@@ -151,6 +152,7 @@ function defaultArgsForCommand(cmd: CommandInfo, choices: ProtocolChoices): Reco
 
 export default function ProtocolEditor({
   configs,
+  listStatus,
   selectedFile,
   onSelectFile,
   onImportFile,
@@ -630,6 +632,7 @@ export default function ProtocolEditor({
         <ConfigFilePicker
           kind="Protocol"
           configs={configs}
+          listStatus={listStatus}
           selectedFile={selectedFile}
           onSelectFile={onImportFile}
           onNew={onNewFile}

@@ -1,9 +1,17 @@
+import { useEffect, useId, useRef } from "react";
 import * as theme from "../../theme";
+
+export interface ConfigListStatus {
+  loading: boolean;
+  error: string | null;
+  onRetry: () => void;
+}
 
 interface Props {
   /** "Gantry" | "Deck" | "Protocol" — used for labels and accessible names. */
   kind: string;
   configs: string[];
+  listStatus?: ConfigListStatus;
   selectedFile: string | null;
   onSelectFile: (f: string) => void;
   onNew?: () => void;
@@ -16,6 +24,7 @@ interface Props {
 export default function ConfigFilePicker({
   kind,
   configs,
+  listStatus,
   selectedFile,
   onSelectFile,
   onNew,
@@ -23,17 +32,36 @@ export default function ConfigFilePicker({
   note,
   deleteDisabledReason,
 }: Props) {
+  const statusId = useId();
+  const selectRef = useRef<HTMLSelectElement>(null);
+  const retryRef = useRef<HTMLButtonElement | null>(null);
   const lower = kind.toLowerCase();
-  const placeholder = configs.length > 0 ? `Open ${lower} config...` : "No configs found";
+  const loading = listStatus?.loading ?? false;
+  const error = listStatus?.error;
+  const placeholder = configs.length > 0 ? `Open ${lower} config...`
+    : loading ? "Loading configs..."
+      : error ? "Configs unavailable" : "No configs found";
   const value = selectedFile && configs.includes(selectedFile) ? selectedFile : "";
   const canDelete = !!onDelete && !!value && !deleteDisabledReason;
+
+  useEffect(() => {
+    if (loading || !retryRef.current) return;
+    if (!error && !retryRef.current.isConnected && document.activeElement === document.body) {
+      selectRef.current?.focus();
+    }
+    retryRef.current = null;
+  }, [configs, error, loading]);
 
   return (
     <div style={rowStyle}>
       <label style={wrapperStyle}>
         <span style={labelStyle}>{kind} config</span>
         <select
+          ref={selectRef}
           aria-label={`${kind} config`}
+          aria-busy={loading}
+          aria-describedby={error || loading ? statusId : undefined}
+          disabled={configs.length === 0}
           value={value}
           onChange={(e) => {
             if (e.target.value) onSelectFile(e.target.value);
@@ -63,6 +91,27 @@ export default function ConfigFilePicker({
           Delete
         </button>
       )}
+      {error ? (
+        <div style={{ ...theme.notice.error, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          <div id={statusId} role="alert">Could not load {lower} configs: {error}</div>
+          <button
+            type="button"
+            onClick={(event) => {
+              retryRef.current = event.currentTarget;
+              listStatus?.onRetry();
+            }}
+            disabled={loading}
+            aria-label={`Retry ${lower} configs`}
+            style={{ ...actionBtnStyle, marginTop: 8 }}
+          >
+            {loading ? "Retrying..." : "Retry"}
+          </button>
+        </div>
+      ) : loading && (
+        <div id={statusId} role="status" style={{ ...noteStyle, flexBasis: "100%" }}>
+          Loading {lower} configs...
+        </div>
+      )}
     </div>
   );
 }
@@ -73,6 +122,8 @@ const rowStyle: React.CSSProperties = {
   gap: 8,
   flexWrap: "wrap",
   marginBottom: 12,
+  minWidth: 0,
+  maxWidth: "100%",
 };
 
 const wrapperStyle: React.CSSProperties = {
