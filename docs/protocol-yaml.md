@@ -439,6 +439,12 @@ finish. Review existing operation records before resuming across this change.
 Aspirate from a source and dispense into a destination (records the dispense with
 its source labware).
 
+Offline setup validation rejects non-finite, non-positive, and below-model-minimum
+transfer volumes before any protocol step runs, even without an initial-fluid
+seed. It also checks that the requested volume can be split into model-bounded
+strokes. Available source volume and destination space still require fluid-state
+information; these checks also run at transfer execution.
+
 Safety preflight runs before any motion: the request is rejected when the
 volume is non-positive, below the configured pipette model's `min_volume`,
 would draw a source vial below its `dead_volume_ul` floor, or would push the

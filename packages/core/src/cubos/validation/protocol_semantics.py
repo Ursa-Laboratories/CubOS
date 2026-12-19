@@ -41,6 +41,7 @@ from cubos.protocol_engine.commands._liquid_transfer import (
     LiquidTransferPreflightError,
     pipette_capacity,
     plan_multi_dispense,
+    plan_strokes,
 )
 from cubos.protocol_engine.scan_args import (
     NormalizedScanArguments,
@@ -1652,6 +1653,14 @@ def _validate_pipette_command(
         return violations, tip_state
 
     if command_name == "transfer":
+        if "volume_ul" in args:
+            try:
+                plan_strokes(
+                    args["volume_ul"],
+                    pipette_capacity(instrumented_gantry.instruments["pipette"]),
+                )
+            except LiquidTransferPreflightError as exc:
+                violations.append(_violation(step_index, command_name, str(exc)))
         violations.extend(_require_attached_tip(
             step_index=step_index,
             command_name=command_name,
