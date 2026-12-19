@@ -7,6 +7,10 @@ or the [local mock demonstration](sila.md#local-mock-demonstration).
 These examples are bundled in the public CubOS repository and require no
 access to private station files.
 
+Save configuration YAML as UTF-8. The API reads and writes UTF-8 explicitly,
+so non-ASCII names, comments, and protocol text survive editing and reloading
+regardless of the server's locale.
+
 Station-specific gantry/deck files, calibrations, and experiment protocols
 are managed by your lab and may be stored in a private repository. Ask your
 lab administrator for the approved files and any required access. A
