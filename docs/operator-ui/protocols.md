@@ -9,11 +9,15 @@ The **Protocol** tab unlocks once a saved gantry and deck are loaded.
 Running also needs the gantry connected. Start with a protocol supplied
 by your lab, or use **New** to build one.
 
-Shared workflow gantry/deck files and protocol recipes live in the
-[CubOS Protocol Library](https://github.com/Ursa-Laboratories/CubOS-Protocol-Library).
-Select the workflow's `configs/` directory in Operator settings, then load its
-gantry, deck, and protocol files. Read the workflow README for calibration and
-validation status. See [YAML File Overview](../configuration.md) for details.
+Ask your lab administrator for the approved workflow files and access to any
+private configuration storage. Select the directory containing `gantry/`,
+`deck/`, and `protocol/` in Operator settings, then load the supplied files.
+Read the workflow documentation for calibration and validation status. For
+public examples that require no machine connection, see the
+[offline YAML check](../protocol-yaml.md#validate-offline) or the
+[local mock demonstration](../sila.md#local-mock-demonstration). These examples
+are not commissioned station configurations. See
+[YAML File Overview](../configuration.md) for directory details.
 
 ## The Protocol Tab
 
