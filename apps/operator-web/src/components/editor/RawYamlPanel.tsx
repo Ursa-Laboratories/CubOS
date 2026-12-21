@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import YAML from "yaml";
 import * as theme from "../../theme";
 
@@ -16,6 +16,7 @@ export default function RawYamlPanel({ value, onApply }: Props) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
 
   const refresh = () => {
     setText(YAML.stringify(value));
@@ -51,8 +52,18 @@ export default function RawYamlPanel({ value, onApply }: Props) {
             spellCheck={false}
             style={textareaStyle}
             aria-label="Raw YAML"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
           />
-          {error && <div style={{ ...theme.notice.error, marginTop: 6 }}>{error}</div>}
+          {error && (
+            <div
+              id={errorId}
+              role="alert"
+              style={{ ...theme.notice.error, marginTop: 6, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}
+            >
+              {error}
+            </div>
+          )}
           <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
             <button onClick={apply} style={{ ...theme.btn.primary, ...theme.btnSmall }}>
               Apply to form
