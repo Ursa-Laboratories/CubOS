@@ -31,7 +31,7 @@ class YamlConfigError(ValueError):
 
 def read_yaml(path: Path) -> Dict[str, Any]:
     try:
-        with path.open() as f:
+        with path.open(encoding="utf-8") as f:
             data = _yaml_codec().load(f)
     except YAMLError as exc:
         raise YamlConfigError(f"Invalid YAML in {path.name}: {exc}") from exc
