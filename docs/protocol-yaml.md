@@ -3,13 +3,15 @@
 YAML is the standard operator-facing protocol format and the path used by the
 stock validation and run scripts.
 
-For complete workflow configurations and experiment recipes, use the
-[CubOS Protocol Library](https://github.com/Ursa-Laboratories/CubOS-Protocol-Library).
-The [Polar Bear files](https://github.com/Ursa-Laboratories/CubOS-Protocol-Library/tree/main/cubxl_plus/polar_bear)
-are maintained there with their provenance and validation status. See
+Start with the bundled [offline validation example](#validate-offline) below
+or the [local mock demonstration](sila.md#local-mock-demonstration). Both are
+available in this public repository. For a physical station, ask your lab
+administrator for approved gantry/deck files, calibrations, and experiment
+protocols, plus access to any private configuration storage. Read the supplied
+workflow documentation for its provenance and validation status; bundled
+examples are not commissioned station configurations. See
 [YAML File Overview](configuration.md) for the directory layout and Operator
-configuration. The bundled paths used in the examples below remain available
-for learning and offline checks.
+configuration.
 
 ## Before You Validate and Run
 
@@ -159,7 +161,7 @@ Two conventions apply throughout:
 These command fields belong to the shared CubOS protocol engine. They are
 available to every station and vendor using the corresponding generic command.
 Station-specific values, mounting calibrations, and workflow recipes belong
-in the [protocol library](https://github.com/Ursa-Laboratories/CubOS-Protocol-Library).
+in your lab's [configuration storage](configuration.md).
 
 Commands available in YAML:
 
