@@ -80,7 +80,7 @@ def get_raw(filename: str) -> RawYaml:
         raise HTTPException(400, str(e)) from e
     if not path.is_file():
         raise HTTPException(404, f"Config not found: {filename}")
-    return RawYaml(content=path.read_text())
+    return RawYaml(content=path.read_text(encoding="utf-8"))
 
 
 @router.put("/{filename}")
@@ -92,4 +92,4 @@ def put_raw(filename: str, body: RawYaml) -> RawYaml:
         raise HTTPException(400, str(e)) from e
     atomic_write_text(path, body.content)
     _refresh_connected_gantry_if_valid(filename, data)
-    return RawYaml(content=path.read_text())
+    return RawYaml(content=path.read_text(encoding="utf-8"))
