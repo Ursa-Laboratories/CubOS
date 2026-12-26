@@ -246,10 +246,6 @@ def _samples(
     experiments: list[sqlite3.Row],
     tables: list[tuple[MeasurementTable, list[sqlite3.Row]]],
 ) -> tuple[list[str], list[dict[str, Any]]]:
-    instrument_of: dict[int, list[str]] = {}
-    for table, rows in tables:
-        for row in rows:
-            instrument_of.setdefault(row["experiment_id"], []).append(table.instrument)
     instruments = [table.instrument for table, _ in tables]
     wells: dict[tuple[str, str], dict[str, Any]] = {}
     for exp in experiments:
@@ -258,7 +254,7 @@ def _samples(
             "labware_key": labware_key,
             "labware_name": exp["labware_name"],
             "well_id": exp["well_id"] or "",
-            "first_measured_at": _export_timestamp(exp["created_at"]),
+            "first_measured_at": "",
             "experiment_ids": [],
             **{f"{instrument}_measurements": 0 for instrument in instruments},
         })
@@ -270,8 +266,15 @@ def _samples(
                 for item in contents
             )
             well["added_volume_ul"] = sum(item.get("volume_ul", 0) for item in contents) or ""
-        for instrument in instrument_of.get(exp["id"], []):
-            well[f"{instrument}_measurements"] += 1
+
+    for table, rows in tables:
+        for row in rows:
+            well = wells[(row["experiment_labware_key"], row["experiment_well_id"] or "")]
+            well[f"{table.instrument}_measurements"] += 1
+            first = well["first_measured_at"]
+            if not first or _parse_time(row["timestamp"]) < _parse_time(first):
+                well["first_measured_at"] = _export_timestamp(row["timestamp"])
+
     out = [{**well, "experiment_ids": ";".join(well["experiment_ids"])} for well in wells.values()]
     columns = [
         "labware_key", "labware_name", "well_id", "contents", "added_volume_ul",
@@ -332,7 +335,8 @@ def _readme(campaign: dict[str, Any], instruments: list[str], files: dict[str, i
         "samples.csv",
         "  One row per labware well: what was dispensed into it and how many measurements",
         "  each instrument took there. experiment_ids links to the experiment_id column",
-        "  in every measurements.csv.",
+        "  in every measurements.csv. first_measured_at is the earliest measurement",
+        "  across instruments for that well, or blank if there are no measurements.",
         "",
     ]
     for instrument in instruments:
