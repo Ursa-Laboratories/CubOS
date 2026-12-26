@@ -393,6 +393,10 @@ def test_download_data_zip_includes_all_cubos_measurement_tables(monkeypatch, tm
         } <= names
         assert not any(name.startswith("measurements/") for name in names)
 
+        samples = list(csv.DictReader(io.StringIO(archive.read("samples.csv").decode())))
+        a1 = next(row for row in samples if row["well_id"] == "A1")
+        assert a1["first_measured_at"] == "2026-06-11T10:01:00Z"
+
         uvvis_curves = list(csv.DictReader(io.StringIO(archive.read("uvvis/curves.csv").decode())))
         assert [(row["well_id"], row["wavelength_nm"], row["intensity"]) for row in uvvis_curves] == [
             ("A1", "400.0", "0.1"),
