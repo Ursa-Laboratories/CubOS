@@ -334,15 +334,11 @@ deliberate follow-up.
 
 Pick up a tip from a tip-rack slot, record its length, and mark the slot consumed.
 
-- `position` *(str, required)* — either an explicit tip slot (e.g. `tips.A1`)
-  or just the rack name (e.g. `tips`), which auto-selects the next available
-  tip in the rack's tip order as the rack is used up. Prefer the rack-only
-  form for protocols that don't need a specific slot; it lets a rack be
-  worked through within a run without manually advancing the slot. Tip
-  consumption only persists across separate runs when durable fluid tracking
-  is active (`context.fluid_state_id`); otherwise it's in-memory for that run
-  only, and a rerun starts from the first tip again — replace or refresh the
-  physical rack between runs in that case.
+- `position` *(str, required)* — specify an available tip slot such as
+  `tips.A1`. Offline setup validation rejects a rack name alone. Tip
+  consumption persists across runs only with durable fluid tracking
+  (`context.fluid_state_id`). Otherwise, check the physical rack and update
+  the slot or replace the tip before repeating a protocol.
 - `speed` *(float, default `50.0`)* — approach/pick-up speed.
 
 #### `aspirate`
@@ -533,13 +529,28 @@ and attached tip are required. Both built-in drivers report loaded volume;
 external drivers must expose `config` and `loaded_volume_ul` to use this command.
 Liquid-class correction and automatic source selection are not applied.
 
+For an offline example, save this as `multi_dispense.yaml` in the repository
+root. The bundled mock deck has three rows and four columns.
+
 ```yaml
-- multi_dispense:
-    source: plate.A1
-    destinations: [plate.B1, plate.C1, plate.D1]
-    volumes: [20.0, 30.0, 50.0]
-    source_height: -2.0
-    destination_height: 4.0
+protocol:
+  - pick_up_tip:
+      position: tip_rack.A1
+  - multi_dispense:
+      source: ito_pama_plate.A1
+      destinations: [ito_pama_plate.B1, ito_pama_plate.C1, ito_pama_plate.A2]
+      volumes: [20.0, 30.0, 50.0]
+      source_height: -2.0
+      destination_height: 4.0
+```
+
+Validate against the mock setup without connecting to hardware:
+
+```bash
+python -m cubos.tools.validate_setup \
+  packages/core/configs/gantry/cub_xl_panda_pipetting_mock.yaml \
+  packages/core/configs/deck/panda_imported_deck_pipetting_mock.yaml \
+  multi_dispense.yaml
 ```
 
 The same arguments work with `ProtocolBuilder.add_command("multi_dispense", ...)`.
