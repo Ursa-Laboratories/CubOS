@@ -283,6 +283,20 @@ export default function DeckEditor({ configs, selectedFile, onSelectFile, onImpo
             return "`labware:` must be a mapping of deck keys.";
           }
           const next = lw as Record<string, LabwareConfig>;
+          for (const [key, entry] of Object.entries(next)) {
+            if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+              return `Labware "${key}" must be a mapping.`;
+            }
+            if (isEditableDeckLabware(entry) && typeof entry.name !== "string") {
+              return `Labware "${key}" needs a text name.`;
+            }
+            if (entry.type === "vial") {
+              const point = entry.location;
+              if (![point?.x, point?.y, point?.z].every(Number.isFinite)) {
+                return `Vial "${key}" needs a location with numeric x, y and z coordinates.`;
+              }
+            }
+          }
           setLabware(next);
           const response = buildDeckResponse(next, selectedFile ?? "unsaved", deck);
           if (Object.prototype.hasOwnProperty.call(parsed, "motion_planning")) {
