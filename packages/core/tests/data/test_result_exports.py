@@ -461,6 +461,34 @@ def test_download_data_bundles_camera_images(tmp_path):
         assert (missing["image_status"], missing["image_file"]) == ("missing on server", "")
 
 
+@pytest.mark.parametrize(
+    ("asmi_time", "expected"),
+    [("10:00:30", "10:00:30"), ("10:02:00", "10:01:00")],
+)
+def test_download_data_first_measurement_across_experiments_and_instruments(
+    tmp_path, asmi_time, expected,
+):
+    db_path = tmp_path / "panda_data.db"
+    campaign_id = _seed_store(db_path)
+    with DataStore(db_path=db_path) as store:
+        with store._conn:
+            store._conn.execute(
+                "UPDATE experiments SET well_id = 'A1', created_at = '2026-06-11 09:00:00'"
+            )
+            store._conn.execute(
+                "UPDATE asmi_measurements SET timestamp = ?", (f"2026-06-11 {asmi_time}",)
+            )
+        store.create_experiment(campaign_id, "other_plate", "A1")
+
+    with zipfile.ZipFile(io.BytesIO(export_campaign_data_zip(db_path, campaign_id))) as archive:
+        samples = _zip_csv(archive, "samples.csv")
+    assert [(row["labware_key"], row["first_measured_at"]) for row in samples] == [
+        ("plate", f"2026-06-11T{expected}Z"),
+        ("other_plate", ""),
+    ]
+    assert (samples[0]["uvvis_measurements"], samples[0]["asmi_measurements"]) == ("1", "1")
+
+
 def test_download_data_samples_group_repeat_measurements_by_well(tmp_path):
     db_path = tmp_path / "panda_data.db"
     store = DataStore(db_path=db_path)

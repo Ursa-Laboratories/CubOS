@@ -55,6 +55,10 @@ absorbance); do that in your own analysis tool from `curves.csv`. Every
 `measurements.csv` has `well_id`, `measured_at` (UTC) and `elapsed_min`
 (minutes since the campaign's first measurement) for time-series plots.
 
+In `samples.csv`, `first_measured_at` is the earliest recorded measurement time
+across all experiments and instruments for that labware key and well. It stays
+blank for wells with no measurements.
+
 ## CSV Export
 
 Export helpers require pandas:
