@@ -49,6 +49,25 @@ def test_fluid_state_resume_fixture_triples_validate_offline(protocol_path: Path
     assert "offline/mock - hardware not contacted" in result.output
 
 
+def test_offline_validation_rejects_transfer_to_source_alias(tmp_path: Path):
+    protocol = _load_yaml(PROTOCOL_PATHS[0])
+    transfer = _commands(protocol, "transfer")[0]
+    assert transfer["source"] == "reagents.buffer"
+    transfer["destination"] = "reagents.A1"
+    path = tmp_path / "self_transfer.yaml"
+    path.write_text(yaml.safe_dump(protocol), encoding="utf-8")
+
+    result = run_setup_validation(
+        FIXTURES / "gantry.yaml",
+        FIXTURES / "deck.yaml",
+        path,
+        initial_fluids_path=FIXTURES / "initial_fluids.yaml",
+    )
+
+    assert not result.passed, result.output
+    assert "different containers" in result.output
+
+
 def test_initial_fluids_seed_has_the_expected_shape():
     seed = _load_yaml(FIXTURES / "initial_fluids.yaml")
 

@@ -106,8 +106,8 @@ def _check_transfer(
 ) -> list[ProtocolSemanticViolation]:
     """Validate and apply one logical transfer against the simulated volumes.
 
-    The projected state is advanced even when a violation fires, so one bad
-    step doesn't cascade misleading follow-on errors.
+    Advance the projection even on volume violations to avoid cascading
+    errors. A transfer within one container cannot change its volume.
     """
     violations: list[ProtocolSemanticViolation] = []
     try:
@@ -126,6 +126,13 @@ def _check_transfer(
 
     source_key = _container_key(source_target)
     destination_key = _container_key(destination_target)
+    if source_key == destination_key:
+        violations.append(_violation(
+            step_index, command_name,
+            f"{label}: Source and destination must be different containers.",
+        ))
+        return violations
+
     source_volume = volumes.get(source_key, 0.0)
     destination_volume = volumes.get(destination_key, 0.0)
 

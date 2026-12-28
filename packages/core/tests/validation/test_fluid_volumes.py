@@ -167,6 +167,20 @@ class TestValidateProtocolFluidVolumes:
         assert "plate.A2" in violations[0].message
         assert "working volume" in violations[0].message
 
+    def test_serial_transfer_to_source_does_not_create_volume(self):
+        protocol = _protocol(
+            ("serial_transfer", {"source": "plate.A1", "plate": "plate",
+                                 "axis": "A", "volumes": [40.0, 40.0]}),
+            ("mix", {"position": "plate.A1", "volume_ul": 80.0}),
+        )
+        seed = {"plate.A1": {"volume_ul": 100.0, "composition": {"water": 100.0}}}
+        violations = validate_protocol_fluid_volumes(
+            protocol, _deck(), seed, pipette_config=P300,
+        )
+        assert [v.command_name for v in violations] == ["serial_transfer", "mix"]
+        assert "different containers" in violations[0].message
+        assert "only 60 uL" in violations[1].message
+
     def test_mix_needs_enough_present_volume(self):
         protocol = _protocol(
             ("mix", {"position": "plate.A1", "volume_ul": 50.0}),
