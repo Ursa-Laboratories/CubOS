@@ -314,3 +314,21 @@ def test_run_setup_validation_reports_semantic_violations(tmp_path, monkeypatch)
     assert result.passed is False
     assert result.stage == "validation"
     assert any("missing instrument" in error for error in result.errors)
+
+
+def test_documented_multi_dispense_validates_with_mock_setup(tmp_path):
+    root = Path(__file__).resolve().parents[4]
+    guide = (root / "docs/protocol-yaml.md").read_text(encoding="utf-8")
+    section = guide.split("#### `multi_dispense`", 1)[1]
+    example = section.split("```yaml\n", 1)[1].split("```", 1)[0]
+    protocol = tmp_path / "multi_dispense.yaml"
+    protocol.write_text(example, encoding="utf-8")
+    configs = root / "packages/core/configs"
+
+    result = run_setup_validation(
+        configs / "gantry/cub_xl_panda_pipetting_mock.yaml",
+        configs / "deck/panda_imported_deck_pipetting_mock.yaml",
+        protocol,
+    )
+
+    assert result.passed, result.output
