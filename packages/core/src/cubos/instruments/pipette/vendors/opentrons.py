@@ -220,6 +220,9 @@ class OpentronsPipette(PipetteInstrument):
         self._position_mm = self._config.prime_position
         self._is_primed = True
 
+    def validate_mix_volume(self, volume_ul: float) -> None:
+        self._validate_volume(volume_ul)
+
     def aspirate(self, volume_ul: float, speed: float = 50.0) -> AspirateResult:
         self._validate_volume(volume_ul)
         if self._loaded_volume_ul + volume_ul > self._config.max_volume:

@@ -95,6 +95,12 @@ class PipetteInstrument(BaseInstrument):
         """Whether protocols must return the piston home after blowout."""
         return False
 
+    def validate_mix_volume(self, volume_ul: float) -> None:
+        """Raise PipetteCommandError for unsupported strokes without I/O.
+
+        Drivers without offline volume validation may leave this as a no-op.
+        """
+
     def mix(
         self,
         volume_ul: float,

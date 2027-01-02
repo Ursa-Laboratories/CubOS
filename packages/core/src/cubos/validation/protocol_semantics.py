@@ -34,6 +34,8 @@ from cubos.deck.labware.vial_grid import VialGrid
 from cubos.deck.labware.well_plate import WellPlate
 from cubos.gantry.gantry_config import GantryConfig
 from cubos.gantry.machine_geometry import FixedStructureBox, fixed_structures_for_gantry
+from cubos.instruments.pipette.exceptions import PipetteCommandError
+from cubos.instruments.pipette.interface import PipetteInstrument
 from cubos.protocol_engine.protocol import Protocol
 from cubos.protocol_engine.camera_motion import plan_image_well
 from cubos.protocol_engine.registry import CommandRegistry
@@ -1633,6 +1635,12 @@ def _validate_pipette_command(
         )
         violations.extend(engage_violations)
         if command_name == "mix":
+            pipette = instrumented_gantry.instruments.get("pipette")
+            if isinstance(pipette, PipetteInstrument):
+                try:
+                    pipette.validate_mix_volume(args.get("volume_ul"))
+                except PipetteCommandError as exc:
+                    violations.append(_violation(step_index, command_name, str(exc)))
             finish_violations, _ = _validate_pipette_engage(
                 step_index=step_index,
                 command_name=command_name,

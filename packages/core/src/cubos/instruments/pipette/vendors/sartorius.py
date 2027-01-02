@@ -353,6 +353,9 @@ class SartoriusPicus2Pipette(PipetteInstrument):
         if not self._initialized:
             self.home()
 
+    def validate_mix_volume(self, volume_ul: float) -> None:
+        self._quantize(volume_ul)
+
     def aspirate(self, volume_ul: float, speed: float = 50.0) -> AspirateResult:
         commanded = self._quantize(volume_ul)
         # Successive aspirates can each be in range and still overfill the
