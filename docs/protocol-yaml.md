@@ -413,7 +413,7 @@ to dispense. After the final cycle, the tip moves vertically to `blowout_height`
 over the same well and blows out once before the command completes.
 
 - `position` *(str, required)* — deck target.
-- `volume_ul` *(float, required)* — mix volume (µL).
+- `volume_ul` *(float, required)* — mix volume (µL). Each mix stroke must fit the pipette without splitting. Setup checks the configured Opentrons or Picus model range, including Picus volume rounding.
 - `cycles` *(int, default `3`)* — number of mix cycles.
 - `speed` *(float, default `50.0`)* — mix speed.
 - `height` *(float, default `0.0`)* — engage offset.
