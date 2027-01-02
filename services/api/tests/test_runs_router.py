@@ -6,6 +6,8 @@ import hashlib
 import time
 from threading import Event
 
+import pytest
+
 from tests.api_client import api_request
 from cubos_api.app import create_app
 from cubos_api.config import get_settings
@@ -208,6 +210,22 @@ def test_allow_list_and_config_digest_are_enforced():
     denied = api_request(app, "POST", "/api/v1/runs", json=_payload())
     assert denied.status_code == 400
     assert "digest does not match" in denied.text
+
+
+@pytest.mark.parametrize("instrument", ["[probe]", "{name: probe}", "other"])
+def test_instrument_allow_list_rejects_invalid_selections_before_queueing(instrument):
+    get_settings().allowed_instruments = ["probe"]
+    app = create_app()
+    payload = _payload()
+    payload["mock_mode"] = True
+    payload["protocol_yaml"] = f"protocol:\n  - measure:\n      instrument: {instrument}\n"
+
+    response = api_request(app, "POST", "/api/v1/runs", json=payload)
+
+    assert response.status_code == 400
+    detail = response.json()["detail"]
+    assert detail.startswith("step 0: instrument ") and detail.endswith(" is not allowed")
+    assert api_request(app, "GET", "/api/v1/runs/run-001").status_code == 404
 
 
 def test_native_state_changes_require_token_when_configured(monkeypatch):
