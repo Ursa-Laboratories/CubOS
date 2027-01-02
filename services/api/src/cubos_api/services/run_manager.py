@@ -89,7 +89,9 @@ def _check_protocol_policy(
             raise RunPolicyError(f"step {index}: command {command!r} is not allowed")
         if isinstance(body, dict):
             instrument = body.get("instrument")
-            if allowed_instruments and instrument is not None and instrument not in allowed_instruments:
+            if allowed_instruments and instrument is not None and (
+                not isinstance(instrument, str) or instrument not in allowed_instruments
+            ):
                 raise RunPolicyError(f"step {index}: instrument {instrument!r} is not allowed")
 
 
